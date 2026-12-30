@@ -1,0 +1,619 @@
+diff --git a/dist/alchemy/client.d.ts b/dist/alchemy/client.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..922855a4113ab1e82b1653fa9f5b0cf759c4370b
+--- /dev/null
++++ b/dist/alchemy/client.d.ts
+@@ -0,0 +1,29 @@
++import * as Interaction from "alchemy/Interaction";
++import * as Output from "alchemy/Output";
++import { Effect, Redacted, Schema } from "effect";
++/** Private management connection returned by a hosting stack. */
++export interface Backend {
++    readonly url: string;
++    readonly adminKey: Redacted.Redacted<string>;
++}
++export type Connection = {
++    readonly backend: Backend | Output.Output<Backend, never>;
++} | {
++    readonly url: string;
++    readonly sessionCookie?: Redacted.Redacted<string>;
++};
++declare const AuthError_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
++    readonly _tag: "KrakstackAuthError";
++} & Readonly<A>;
++export declare class AuthError extends AuthError_base<{
++    message: string;
++}> {
++}
++export declare const fail: (message: string) => Effect.Effect<never, AuthError, never>;
++export declare const origin: (value: string) => string;
++export declare const makeClient: (options: Connection) => Effect.Effect<{
++    json: <A>(schema: Schema.Decoder<A>, method: string, path: string, body?: unknown) => Effect.Effect<A, AuthError | import("effect/Config").ConfigError | Output.InvalidReferenceError | Output.MissingSourceError | import("effect/Cause").TimeoutError | import("effect/Cause").UnknownError | Interaction.InteractionError, import("alchemy/State/State").State>;
++    remove: (path: string) => Effect.Effect<void, AuthError | import("effect/Config").ConfigError | Output.InvalidReferenceError | Output.MissingSourceError | import("effect/Cause").TimeoutError | Interaction.InteractionError, import("alchemy/State/State").State>;
++    url: Effect.Effect<string, AuthError | import("effect/Config").ConfigError | Output.InvalidReferenceError | Output.MissingSourceError | import("effect/Cause").TimeoutError | Interaction.InteractionError, import("alchemy/State/State").State>;
++}, never, Interaction.Interaction>;
++export {};
+diff --git a/dist/alchemy/client.js b/dist/alchemy/client.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..2855bf7bec40b4669ee5ebf36e6b8f4aa93691ac
+--- /dev/null
++++ b/dist/alchemy/client.js
+@@ -0,0 +1,92 @@
++import * as Interaction from "alchemy/Interaction";
++import * as Output from "alchemy/Output";
++import { Data, Effect, Redacted, Schema } from "effect";
++export class AuthError extends Data.TaggedError("KrakstackAuthError") {
++}
++export const fail = (message) => Effect.fail(new AuthError({ message }));
++export const origin = (value) => {
++    const url = URL.parse(/^[^/]+:\d+$/.test(value) ? `http://${value}` : value);
++    if (!url ||
++        url.username ||
++        url.password ||
++        url.pathname !== "/" ||
++        url.search ||
++        url.hash ||
++        !(url.protocol === "https:" ||
++            (url.protocol === "http:" &&
++                ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)))) {
++        throw new AuthError({
++            message: "Use an HTTPS Auth origin or a loopback HTTP origin.",
++        });
++    }
++    return url.origin;
++};
++const send = (url, headers, method, path, body) => Effect.tryPromise({
++    try: (signal) => fetch(`${url}/api/auth/${path}`, {
++        method,
++        redirect: "error",
++        signal,
++        headers: {
++            ...headers,
++            origin: url,
++            ...(body === undefined ? {} : { "content-type": "application/json" }),
++        },
++        body: body === undefined ? null : JSON.stringify(body),
++    }),
++    catch: () => new AuthError({ message: `Cannot reach ${url} (${method} ${path})` }),
++}).pipe(Effect.timeout("15 seconds"), Effect.filterOrElse((response) => response.ok, (response) => fail(`${method} ${path}: HTTP ${response.status}${[401, 403].includes(response.status) ? ". Sign in as an administrator or check the backend admin key." : ""}`)));
++export const makeClient = Effect.fn(function* (options) {
++    // Resolve stack references during the lifecycle, when Alchemy provides State.
++    const interaction = yield* Interaction.Interaction;
++    const connect = yield* Effect.cached(Effect.gen(function* () {
++        const backend = "backend" in options
++            ? yield* Output.evaluate(options.backend, {})
++            : options;
++        const url = origin(backend.url);
++        const headers = {};
++        if ("adminKey" in backend) {
++            headers.authorization = `Bearer ${Redacted.value(backend.adminKey)}`;
++        }
++        else {
++            if (backend.sessionCookie) {
++                headers.cookie = Redacted.value(backend.sessionCookie);
++            }
++            else {
++                const email = yield* interaction.prompt.text({
++                    message: `Admin email for ${url}`,
++                });
++                const password = yield* interaction.prompt.password({
++                    message: `Admin password for ${url}`,
++                });
++                const login = yield* send(url, {}, "POST", "sign-in/email", {
++                    email,
++                    password,
++                    rememberMe: false,
++                });
++                const cookie = login.headers
++                    .getSetCookie()
++                    .map((value) => value.split(";")[0])
++                    .find((value) => value.includes(".session_token="));
++                if (!cookie)
++                    return yield* fail("Sign-in requires another step. Complete login in the browser and provide sessionCookie.");
++                headers.cookie = cookie;
++            }
++            // A successful Better Auth login alone does not imply an admin role.
++            const check = yield* send(url, headers, "GET", "admin/projects");
++            yield* Effect.promise(async () => {
++                await check.body?.cancel();
++            });
++        }
++        return { url, headers };
++    }));
++    const request = Effect.fn(function* (method, path, body) {
++        const { url, headers } = yield* connect;
++        return yield* send(url, headers, method, path, body);
++    });
++    const json = (schema, method, path, body) => request(method, path, body).pipe(Effect.flatMap((response) => Effect.tryPromise(() => response.json())), Effect.flatMap(Schema.decodeUnknownEffect(schema)), Effect.catchTag("SchemaError", () => fail(`Unexpected response from ${method} ${path}`)));
++    return {
++        json,
++        remove: (path) => request("DELETE", path).pipe(Effect.asVoid),
++        url: connect.pipe(Effect.map(({ url }) => url)),
++    };
++});
+diff --git a/dist/alchemy/docker.d.ts b/dist/alchemy/docker.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..43aa6eb9864608b29101f38fc254c7be90f83451
+--- /dev/null
++++ b/dist/alchemy/docker.d.ts
+@@ -0,0 +1,15 @@
++import * as Docker from "@alchemy.run/docker";
++import * as Alchemy from "alchemy";
++import { Effect, Layer, Redacted } from "effect";
++export declare const providers: () => Layer.Layer<Docker.Docker | Alchemy.Provider<Alchemy.Random> | Docker.Providers, never, Alchemy.AlchemyContext | import("effect/process/ChildProcessSpawner").ChildProcessSpawner | import("effect/FileSystem").FileSystem | import("effect/Path").Path | Alchemy.Stack | Alchemy.Stage>;
++export interface BackendOptions {
++    readonly image: string | Docker.Image | Docker.RemoteImage;
++    readonly origins: readonly string[];
++    readonly port?: number;
++    readonly adminOrganizationId?: string;
++}
++/** Standalone local backend. Only the HTTP port is published to the host. */
++export declare const Backend: (id: string, options: BackendOptions) => Effect.Effect<{
++    url: Alchemy.Output<string, never>;
++    adminKey: Alchemy.Output<Redacted.Redacted<string>, never>;
++}, never, Alchemy.Provider<Alchemy.Random> | Docker.Providers>;
+diff --git a/dist/alchemy/docker.js b/dist/alchemy/docker.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..1054b6e295bb78d1c58c7492eefcfb27eb9f6f70
+--- /dev/null
++++ b/dist/alchemy/docker.js
+@@ -0,0 +1,56 @@
++import * as Docker from "@alchemy.run/docker";
++import * as Alchemy from "alchemy";
++import * as Output from "alchemy/Output";
++import { Effect, Layer, Redacted } from "effect";
++// oxlint-disable-next-line effecttsgo/lazy-effect -- match the Alchemy Docker provider factory.
++export const providers = () => Layer.merge(Docker.providers(), Alchemy.RandomProvider());
++/** Standalone local backend. Only the HTTP port is published to the host. */
++export const Backend = Effect.fn(function* (id, options) {
++    const port = options.port ?? 3001;
++    const url = `http://localhost:${port}`;
++    const network = yield* Docker.Network(`${id}Network`);
++    const password = yield* Alchemy.makeRandom(`${id}Password`);
++    const data = yield* Docker.Volume(`${id}PostgresData`);
++    const postgres = yield* Docker.Container(`${id}Postgres`, {
++        image: "postgres:18-alpine",
++        environment: {
++            POSTGRES_DB: "auth",
++            POSTGRES_USER: "krakstack",
++            POSTGRES_PASSWORD: password,
++        },
++        volumes: [{ hostPath: data.name, containerPath: "/var/lib/postgresql" }],
++        networks: [{ name: network.name, aliases: ["db"] }],
++        healthcheck: {
++            cmd: "pg_isready -h 127.0.0.1 -U krakstack -d auth",
++            interval: "5 seconds",
++        },
++        restart: "unless-stopped",
++        start: true,
++    });
++    const adminKey = yield* Alchemy.makeRandom(`${id}AdminKey`);
++    const origins = [url, ...options.origins].join(",");
++    const server = yield* Docker.Container(id, {
++        image: options.image,
++        networks: [{ name: network.name }],
++        ports: [{ external: `127.0.0.1:${port}`, internal: 3000 }],
++        environment: {
++            DATABASE_URL: Output.map(Output.all(password, postgres.name), ([secret, host]) => Redacted.make(`postgresql://krakstack:${Redacted.value(secret)}@${host}:5432/auth`)),
++            APP_SECRET: yield* Alchemy.makeRandom(`${id}AppSecret`),
++            BETTER_AUTH_SECRET: yield* Alchemy.makeRandom(`${id}SessionSecret`),
++            AUTH_ADMIN_KEY: adminKey,
++            VITE_KRAKSTACK_AUTH_ORGANIZATION_ID: options.adminOrganizationId ?? "local",
++            VITE_KRAKSTACK_AUTH_URL: url,
++            VITE_SITE_URL: url,
++            BETTER_AUTH_URL: url,
++            BETTER_AUTH_TRUSTED_ORIGINS: origins,
++            BETTER_AUTH_VALID_AUDIENCES: origins,
++            AUTH_WORKFLOW_RUNNER: "single",
++            OTEL_SERVICE_NAME: "krakstack-auth-local",
++            OTEL_SDK_DISABLED: "true",
++            OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318",
++        },
++        restart: "unless-stopped",
++        start: true,
++    });
++    return { url: Output.map(server.ports, () => url), adminKey };
++});
+diff --git a/dist/alchemy/index.d.ts b/dist/alchemy/index.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..14d2fabc49c21c91e590b0de94030d47bca72193
+--- /dev/null
++++ b/dist/alchemy/index.d.ts
+@@ -0,0 +1,114 @@
++import * as Alchemy from "alchemy";
++import * as Binding from "alchemy/Binding";
++import * as Output from "alchemy/Output";
++import { Effect, Layer, Redacted, Schema } from "effect";
++import { type Connection } from "./client.js";
++export { origin, type Backend, type Connection } from "./client.js";
++declare const project: Schema.Struct<{
++    readonly id: Schema.String;
++    readonly name: Schema.String;
++    readonly data: Schema.$Record<Schema.String, Schema.Unknown>;
++}>;
++declare const domain: Schema.Struct<{
++    readonly id: Schema.String;
++    readonly projectId: Schema.NullOr<Schema.String>;
++    readonly hostname: Schema.String;
++    readonly active: Schema.Boolean;
++}>;
++declare const key: Schema.Struct<{
++    readonly id: Schema.String;
++    readonly name: Schema.NullOr<Schema.String>;
++    readonly configId: Schema.String;
++    readonly enabled: Schema.Boolean;
++    readonly permissions: Schema.$Record<Schema.String, Schema.$Array<Schema.String>>;
++}>;
++declare const hook: Schema.Struct<{
++    readonly id: Schema.String;
++    readonly url: Schema.String;
++    readonly secret: Schema.RedactedFromValue<Schema.String>;
++    readonly enabled: Schema.Boolean;
++}>;
++declare const oauth: Schema.Struct<{
++    readonly clientId: Schema.String;
++    readonly projectId: Schema.NullOr<Schema.String>;
++    readonly name: Schema.NullOr<Schema.String>;
++    readonly redirectUris: Schema.$Array<Schema.String>;
++}>;
++type Parent = {
++    project: {
++        id: string;
++    };
++};
++type Lookup = {
++    id: string;
++};
++type Resource<K extends string, P extends object, A extends object, L = Lookup> = Alchemy.Resource<`KrakStack.Auth.${K}`, P, A, never, undefined, L>;
++export type Project = Resource<"Project", {
++    name: string;
++}, typeof project.Type & {
++    url: string;
++}>;
++export declare const Project: Alchemy.ResourceClass<Project>;
++export type Domain = Resource<"Domain", Parent & {
++    hostname: string;
++}, typeof domain.Type>;
++export declare const Domain: Alchemy.ResourceClass<Domain>;
++export type ServiceApiKey = Resource<"ServiceApiKey", Parent & {
++    name?: string;
++    permissions: readonly ["auth:proxy"];
++}, typeof key.Type & {
++    key: Redacted.Redacted<string> | null;
++}>;
++export declare const ServiceApiKey: Alchemy.ResourceClass<ServiceApiKey>;
++export type Webhook = Resource<"Webhook", Parent & {
++    url: string;
++}, typeof hook.Type, {
++    projectId: string;
++}>;
++export declare const Webhook: Alchemy.ResourceClass<Webhook>;
++export type OAuthClient = Resource<"OAuthClient", Parent & {
++    name: string;
++    redirectUris: readonly string[];
++}, typeof oauth.Type & {
++    clientSecret: Redacted.Redacted<string> | null;
++}>;
++export declare const OAuthClient: Alchemy.ResourceClass<OAuthClient>;
++export declare const providers: (options: Connection) => Layer.Layer<Alchemy.Provider<Domain> | Alchemy.Provider<OAuthClient> | Alchemy.Provider<Project> | Alchemy.Provider<ServiceApiKey> | Alchemy.Provider<Webhook>, never, import("alchemy/Interaction").Interaction>;
++export declare const App: (id: string, props: {
++    name: string;
++    origin: string;
++    webhookUrl?: string;
++}) => Effect.Effect<{
++    project: Project;
++    domain: Domain;
++    serviceKey: ServiceApiKey;
++    webhook: Webhook;
++    env: {
++        KRAKSTACK_AUTH_URL: Alchemy.Output<string, never>;
++        VITE_KRAKSTACK_AUTH_PROJECT_ID: Alchemy.Output<string, never>;
++        KRAKSTACK_AUTH_SERVICE_API_KEY: Alchemy.Output<Redacted.Redacted<string>, never>;
++        KRAKSTACK_AUTH_WEBHOOK_SECRET: Alchemy.Output<Redacted.Redacted<string>, never>;
++    };
++}, never, Alchemy.Provider<Domain> | Alchemy.Provider<Project> | Alchemy.Provider<ServiceApiKey> | Alchemy.Provider<Webhook>>;
++export type App = Effect.Success<ReturnType<typeof App>>;
++declare const bind: (app: {
++    project: Project;
++    domain: Domain;
++    serviceKey: ServiceApiKey;
++    webhook: Webhook;
++    env: {
++        KRAKSTACK_AUTH_URL: Alchemy.Output<string, never>;
++        VITE_KRAKSTACK_AUTH_PROJECT_ID: Alchemy.Output<string, never>;
++        KRAKSTACK_AUTH_SERVICE_API_KEY: Alchemy.Output<Redacted.Redacted<string>, never>;
++        KRAKSTACK_AUTH_WEBHOOK_SECRET: Alchemy.Output<Redacted.Redacted<string>, never>;
++    };
++}) => Effect.Effect<{
++    url: Output.Accessor<string>;
++    projectId: Output.Accessor<string>;
++    serviceKey: Output.Accessor<Redacted.Redacted<string>>;
++    webhookSecret: Output.Accessor<Redacted.Redacted<string>>;
++}, never, never>;
++export interface Connect extends Binding.Service<Connect, "KrakStack.Auth.Connect", typeof bind> {
++}
++export declare const Connect: Connect;
++export declare const ConnectHttp: Layer.Layer<Connect, never, never>;
+diff --git a/dist/alchemy/index.js b/dist/alchemy/index.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..6c1130922ca3c099a60bfed9013a2308d74277b2
+--- /dev/null
++++ b/dist/alchemy/index.js
+@@ -0,0 +1,240 @@
++import * as Alchemy from "alchemy";
++import * as Binding from "alchemy/Binding";
++import * as Output from "alchemy/Output";
++import * as Provider from "alchemy/Provider";
++import { isResolved } from "alchemy/Diff";
++import { Effect, Layer, Redacted, Schema } from "effect";
++import { fail, makeClient } from "./client.js";
++export { origin } from "./client.js";
++const id = Schema.String;
++const project = Schema.Struct({
++    id,
++    name: Schema.String,
++    data: Schema.Record(Schema.String, Schema.Unknown),
++});
++const domain = Schema.Struct({
++    id,
++    projectId: Schema.NullOr(id),
++    hostname: Schema.String,
++    active: Schema.Boolean,
++});
++const key = Schema.Struct({
++    id,
++    name: Schema.NullOr(Schema.String),
++    configId: Schema.String,
++    enabled: Schema.Boolean,
++    permissions: Schema.Record(Schema.String, Schema.Array(Schema.String)),
++});
++const createdKey = Schema.Struct({
++    id,
++    key: Schema.RedactedFromValue(Schema.String),
++});
++const hook = Schema.Struct({
++    id,
++    url: Schema.String,
++    secret: Schema.RedactedFromValue(Schema.String),
++    enabled: Schema.Boolean,
++});
++const oauth = Schema.Struct({
++    clientId: id,
++    projectId: Schema.NullOr(id),
++    name: Schema.NullOr(Schema.String),
++    redirectUris: Schema.Array(Schema.String),
++});
++const createdClient = Schema.Struct({
++    ...oauth.fields,
++    clientSecret: Schema.RedactedFromValue(Schema.String),
++});
++export const Project = Alchemy.Resource("KrakStack.Auth.Project");
++export const Domain = Alchemy.Resource("KrakStack.Auth.Domain");
++export const ServiceApiKey = Alchemy.Resource("KrakStack.Auth.ServiceApiKey");
++export const Webhook = Alchemy.Resource("KrakStack.Auth.Webhook");
++export const OAuthClient = Alchemy.Resource("KrakStack.Auth.OAuthClient");
++const update = { action: "update" };
++const replace = { action: "replace" };
++const segment = encodeURIComponent;
++const webhookPath = (projectId) => `admin/projects/${segment(projectId)}/webhook`;
++export const providers = (options) => Layer.unwrap(Effect.gen(function* () {
++    const { json, remove, url } = yield* makeClient(options);
++    const projects = "admin/projects", domains = "admin/domains", keys = "admin/api-keys", clients = "admin/oauth/clients";
++    const listProjects = Effect.gen(function* () {
++        const backend = yield* url;
++        return (yield* json(Schema.Array(project), "GET", projects)).map((value) => ({ ...value, url: backend }));
++    });
++    const getProject = (id) => listProjects.pipe(Effect.map((rows) => rows.find((row) => row.id === id)));
++    const listDomains = json(Schema.Array(domain), "GET", domains);
++    const getDomain = (id) => listDomains.pipe(Effect.map((rows) => rows.find((row) => row.id === id)));
++    const getKey = (id, secret = null) => json(Schema.Array(key), "GET", keys).pipe(Effect.map((rows) => {
++        const row = rows.find((row) => row.id === id && row.configId === "service");
++        return row && { ...row, key: secret };
++    }));
++    const getHook = (projectId) => json(Schema.NullOr(hook), "GET", webhookPath(projectId)).pipe(Effect.map((row) => row ?? undefined));
++    const getClient = (id, secret = null) => json(Schema.Array(oauth), "GET", clients).pipe(Effect.map((rows) => {
++        const row = rows.find((row) => row.clientId === id);
++        return row && { ...row, clientSecret: secret };
++    }));
++    return Layer.mergeAll(Provider.succeed(Project, {
++        lookup: ({ id }) => getProject(id),
++        read: ({ output }) => output
++            ? Effect.gen(function* () {
++                if (output.url && output.url !== (yield* url))
++                    return yield* fail("Backend changed. Use a separate Alchemy stage for each Auth server.");
++                return yield* getProject(output.id);
++            })
++            : Effect.undefined,
++        diff: ({ news, output }) => Effect.gen(function* () {
++            if (!output)
++                return;
++            if (output.url && output.url !== (yield* url))
++                return yield* fail("Use a separate Alchemy stage for each Auth server.");
++            if (isResolved(news) && news.name !== output.name)
++                return update;
++        }),
++        reconcile: ({ news, output }) => Effect.gen(function* () {
++            const row = yield* json(project, output ? "PATCH" : "POST", output ? `${projects}/${segment(output.id)}` : projects, { name: news.name, data: output?.data ?? {} });
++            return { ...row, url: yield* url };
++        }),
++        delete: ({ output }) => remove(`${projects}/${segment(output.id)}`),
++    }), Provider.succeed(Domain, {
++        lookup: ({ id }) => getDomain(id),
++        read: ({ output }) => output ? getDomain(output.id) : Effect.undefined,
++        diff: ({ news, output }) => Effect.sync(() => isResolved(news) &&
++            output &&
++            (news.hostname !== output.hostname ||
++                news.project.id !== output.projectId)
++            ? update
++            : undefined),
++        reconcile: ({ news, output }) => Effect.gen(function* () {
++            const { hostname, project: { id: projectId }, } = news;
++            const existing = (yield* listDomains).find((row) => row.hostname === hostname && row.id !== output?.id);
++            if (existing) {
++                return yield* fail(`Domain ${hostname} is already registered`);
++            }
++            return yield* json(domain, output ? "PATCH" : "POST", output ? `${domains}/${segment(output.id)}` : domains, { hostname, rootHostname: hostname, projectId, managed: false });
++        }),
++        delete: ({ output }) => remove(`${domains}/${segment(output.id)}`),
++    }), Provider.succeed(ServiceApiKey, {
++        lookup: ({ id }) => getKey(id),
++        read: ({ output }) => output ? getKey(output.id, output.key) : Effect.undefined,
++        diff: ({ news, output }) => Effect.sync(() => {
++            if (!isResolved(news) || !output)
++                return;
++            const grants = output.permissions[news.project.id];
++            if (!output.key ||
++                Object.keys(output.permissions).length !== 1 ||
++                grants?.length !== 1 ||
++                grants[0] !== "auth:proxy")
++                return replace;
++            if (!output.enabled ||
++                output.name !== (news.name ?? "Auth proxy"))
++                return update;
++        }),
++        reconcile: ({ news, output }) => Effect.gen(function* () {
++            const name = news.name ?? "Auth proxy";
++            if (output)
++                return {
++                    ...(yield* json(key, "PATCH", `${keys}/${segment(output.id)}`, { name, enabled: true })),
++                    key: output.key,
++                };
++            const permissions = { [news.project.id]: news.permissions };
++            const created = yield* json(createdKey, "POST", "create-api-key", { configId: "service", name, permissions });
++            return {
++                ...created,
++                name,
++                configId: "service",
++                enabled: true,
++                permissions,
++            };
++        }),
++        delete: ({ output }) => remove(`${keys}/${segment(output.id)}`),
++    }), Provider.succeed(Webhook, {
++        lookup: ({ projectId }) => getHook(projectId),
++        read: ({ olds, output }) => output
++            ? getHook(olds.project.id).pipe(Effect.map((row) => row?.id === output.id ? row : undefined))
++            : Effect.undefined,
++        diff: ({ news, olds, output }) => Effect.sync(() => !isResolved(news)
++            ? undefined
++            : news.project.id !== olds.project.id
++                ? replace
++                : output && (!output.enabled || news.url !== output.url)
++                    ? update
++                    : undefined),
++        reconcile: ({ news, output }) => Effect.gen(function* () {
++            const current = yield* getHook(news.project.id);
++            if (current && current.id !== output?.id)
++                return yield* fail("The project already has a webhook");
++            return yield* json(hook, "PUT", webhookPath(news.project.id), {
++                url: news.url,
++            });
++        }),
++        delete: ({ olds, output }) => remove(`${webhookPath(olds.project.id)}/${segment(output.id)}`),
++    }), Provider.succeed(OAuthClient, {
++        lookup: ({ id }) => getClient(id),
++        read: ({ output }) => output
++            ? getClient(output.clientId, output.clientSecret)
++            : Effect.undefined,
++        diff: ({ news, output }) => Effect.sync(() => isResolved(news) &&
++            output &&
++            (news.project.id !== output.projectId ||
++                news.name !== output.name ||
++                news.redirectUris.join("\n") !== output.redirectUris.join("\n"))
++            ? update
++            : undefined),
++        reconcile: ({ news, output }) => {
++            const body = {
++                projectId: news.project.id,
++                name: news.name,
++                redirectUris: news.redirectUris,
++            };
++            return output
++                ? json(oauth, "PATCH", `${clients}/${segment(output.clientId)}`, body).pipe(Effect.map((row) => ({
++                    ...row,
++                    clientSecret: output.clientSecret,
++                })))
++                : json(createdClient, "POST", clients, body);
++        },
++        delete: ({ output }) => remove(`${clients}/${segment(output.clientId)}`),
++    }));
++}));
++export const App = Effect.fn(function* (id, props) {
++    const site = new URL(props.origin);
++    const project = yield* Project(id, { name: props.name });
++    const domain = yield* Domain(`${id}Domain`, {
++        project,
++        hostname: site.host,
++    });
++    const serviceKey = yield* ServiceApiKey(`${id}ServiceKey`, {
++        project,
++        permissions: ["auth:proxy"],
++    });
++    const webhook = yield* Webhook(`${id}Webhook`, {
++        project,
++        url: props.webhookUrl ?? `${site.origin}/api/webhooks/auth`,
++    });
++    return {
++        project,
++        domain,
++        serviceKey,
++        webhook,
++        env: {
++            KRAKSTACK_AUTH_URL: Output.map(Output.all(project.url, domain.id), ([url]) => url),
++            VITE_KRAKSTACK_AUTH_PROJECT_ID: project.id,
++            KRAKSTACK_AUTH_SERVICE_API_KEY: Output.map(serviceKey.key, (key) => {
++                if (!key)
++                    throw new Error("Missing Auth service key");
++                return key;
++            }),
++            KRAKSTACK_AUTH_WEBHOOK_SECRET: webhook.secret,
++        },
++    };
++});
++const bind = Effect.fn(function* (app) {
++    return {
++        url: yield* app.env.KRAKSTACK_AUTH_URL,
++        projectId: yield* app.env.VITE_KRAKSTACK_AUTH_PROJECT_ID,
++        serviceKey: yield* app.env.KRAKSTACK_AUTH_SERVICE_API_KEY,
++        webhookSecret: yield* app.env.KRAKSTACK_AUTH_WEBHOOK_SECRET,
++    };
++});
++export const Connect = Binding.Service("KrakStack.Auth.Connect");
++export const ConnectHttp = Layer.succeed(Connect, bind);
+diff --git a/package.json b/package.json
+index d5ce0bfdf1fa8596d0bda35c5d58fcb80c53158d..b5c2217cacf822618db46f301502e45cdb7d6f48 100644
+--- a/package.json
++++ b/package.json
+@@ -11,6 +11,14 @@
+   "type": "module",
+   "sideEffects": false,
+   "exports": {
++    "./alchemy": {
++      "types": "./dist/alchemy/index.d.ts",
++      "default": "./dist/alchemy/index.js"
++    },
++    "./alchemy/docker": {
++      "types": "./dist/alchemy/docker.d.ts",
++      "default": "./dist/alchemy/docker.js"
++    },
+     "./server/webhooks": {
+       "types": "./dist/server/webhooks.d.ts",
+       "default": "./dist/server/webhooks.js"
+@@ -88,6 +96,8 @@
+     "@krak-stack/registry": "0.11.28"
+   },
+   "peerDependencies": {
++    "@alchemy.run/docker": "2.0.0-beta.88",
++    "alchemy": "2.0.0-beta.88",
+     "@base-ui/react": "^1.8.0",
+     "@krak-stack/registry": "^0.11.27",
+     "@tanstack/react-router": "^1.170.15",
+@@ -99,6 +109,8 @@
+     "react": "^19.2.0"
+   },
+   "peerDependenciesMeta": {
++    "@alchemy.run/docker": { "optional": true },
++    "alchemy": { "optional": true },
+     "@base-ui/react": {
+       "optional": true
+     },

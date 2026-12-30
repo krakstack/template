@@ -5,7 +5,6 @@ import { AuthMiddleware } from "@krak-stack/auth/server";
 import { HttpApiOtlp } from "@krak-stack/registry/opentelemetry/api";
 import { Otlp } from "@krak-stack/registry/opentelemetry";
 import {
-  Config,
   ConfigProvider,
   DateTime,
   Effect,
@@ -16,7 +15,7 @@ import {
 import { FetchHttpClient, HttpRouter, HttpServerRequest } from "effect/http";
 import { SqlClient, SqlSchema } from "effect/sql";
 
-import { databaseLayer } from "@/db";
+import { testDatabase } from "../../../tests/database-layer";
 import { BrowserCrypto } from "@effect/platform-browser";
 
 const random = Effect.runSync(
@@ -63,24 +62,18 @@ const ForwardedLogs = Schema.fromJsonString(
 ).annotate({ identifier: "TestForwardedLogs" });
 
 const testConfigLayer = (serviceName: string) =>
-  Layer.unwrap(
-    Effect.gen(function* () {
-      const url = yield* Config.Redacted("TEST_DATABASE_URL");
-      return ConfigProvider.layer(
-        ConfigProvider.fromUnknown({
-          DATABASE_URL: Redacted.value(url),
-          VITE_SITE_URL: "https://template.example.test",
-          APP_SECRET: "test-events-secret-at-least-32-characters",
-          KRAKSTACK_AUTH_URL: "https://auth.example.test",
-          KRAKSTACK_AUTH_SERVICE_API_KEY: "test-service-key",
-          OTEL_SERVICE_NAME: serviceName,
-          OTEL_SDK_DISABLED: "true",
-          OTEL_EXPORTER_OTLP_ENDPOINT: "https://collector.example.test",
-          OTEL_LOGS_EXPORTER: "otlp",
-          OTEL_TRACES_EXPORTER: "none",
-          OTEL_METRICS_EXPORTER: "none",
-        }),
-      );
+  ConfigProvider.layer(
+    ConfigProvider.fromUnknown({
+      VITE_SITE_URL: "https://template.example.test",
+      APP_SECRET: "test-events-secret-at-least-32-characters",
+      KRAKSTACK_AUTH_URL: "https://auth.example.test",
+      KRAKSTACK_AUTH_SERVICE_API_KEY: "test-service-key",
+      OTEL_SERVICE_NAME: serviceName,
+      OTEL_SDK_DISABLED: "true",
+      OTEL_EXPORTER_OTLP_ENDPOINT: "https://collector.example.test",
+      OTEL_LOGS_EXPORTER: "otlp",
+      OTEL_TRACES_EXPORTER: "none",
+      OTEL_METRICS_EXPORTER: "none",
     }),
   );
 
@@ -159,16 +152,19 @@ describe("events package integration", () => {
         Effect.provideService(
           HttpServerRequest.HttpServerRequest,
           HttpServerRequest.fromWeb(
-            new Request("https://template.example.test/api/diagnostics/events", {
-              headers: {
-                origin: "https://template.example.test",
-                "user-agent": "cloudflare-enrichment-test",
-                "cf-connecting-ip": "203.0.113.42",
-                "cf-ipcountry": "CA",
-                "cf-region-code": "ON",
-                "cf-ipcity": "Ottawa",
+            new Request(
+              "https://template.example.test/api/diagnostics/events",
+              {
+                headers: {
+                  origin: "https://template.example.test",
+                  "user-agent": "cloudflare-enrichment-test",
+                  "cf-connecting-ip": "203.0.113.42",
+                  "cf-ipcountry": "CA",
+                  "cf-region-code": "ON",
+                  "cf-ipcity": "Ottawa",
+                },
               },
-            }),
+            ),
           ),
         ),
       ),
@@ -178,7 +174,7 @@ describe("events package integration", () => {
     () => {
       const serviceName = `events-test-${randomUUID()}`;
       const layer = eventsLayer.pipe(
-        Layer.provideMerge(databaseLayer),
+        Layer.provideMerge(testDatabase),
         Layer.provideMerge(Otlp.layer),
         Layer.provide(testConfigLayer(serviceName)),
       );
@@ -301,7 +297,7 @@ describe("events package integration", () => {
         ),
         Layer.provide(Events.ingestionLayer),
         Layer.provideMerge(eventsLayer),
-        Layer.provideMerge(databaseLayer),
+        Layer.provideMerge(testDatabase),
         Layer.provideMerge(Otlp.layer),
         Layer.provideMerge(
           Layer.succeed(
@@ -374,17 +370,20 @@ describe("events package integration", () => {
         ) =>
           Effect.promise(() =>
             web.handler(
-              new Request("https://template.example.test/api/diagnostics/events", {
-                method: "POST",
-                headers: {
-                  origin,
-                  "content-type": "application/json",
-                  "user-agent": "events-integration-test",
-                  cookie: `test-session=${randomUUID()}`,
-                  "cf-connecting-ip": "203.0.113.42",
+              new Request(
+                "https://template.example.test/api/diagnostics/events",
+                {
+                  method: "POST",
+                  headers: {
+                    origin,
+                    "content-type": "application/json",
+                    "user-agent": "events-integration-test",
+                    cookie: `test-session=${randomUUID()}`,
+                    "cf-connecting-ip": "203.0.113.42",
+                  },
+                  body: payload,
                 },
-                body: payload,
-              }),
+              ),
             ),
           );
         expect((yield* send()).status).toBe(200);
@@ -447,12 +446,7 @@ describe("events package integration", () => {
         expect((yield* send("https://evil.example.test")).status).toBe(403);
         authUnavailable = true;
         expect((yield* send()).status).toBe(503);
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(
-          databaseLayer.pipe(Layer.provide(testConfigLayer(serviceName))),
-        ),
-      );
+      }).pipe(Effect.scoped, Effect.provide(testDatabase));
     },
   );
 });

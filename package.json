@@ -7,14 +7,14 @@
     "#lib/cn": "./src/lib/utils.ts"
   },
   "scripts": {
-    "dev": "bun ./node_modules/vite/bin/vite.js dev",
+    "dev": "alchemy dev --stage local",
     "cli": "bun src/lib/cli-handler.ts",
     "build": "bun --bun vite build --app",
     "start": "bun run server.ts",
     "preview": "bun run start",
     "lint": "oxlint",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "test": "bun --bun vitest run",
+    "test:watch": "bun --bun vitest",
     "prepare": "effect-tsgo patch --oxlint"
   },
   "dependencies": {
@@ -29,6 +29,8 @@
     "effect": "4.2.0"
   },
   "devDependencies": {
+    "@alchemy.run/docker": "2.0.0-beta.88",
+    "@alchemy.run/test": "2.0.0-beta.88",
     "@effect/platform-node": "4.2.0",
     "@effect/tsgo": "0.63.0",
     "@effect/ui-devtools": "4.2.0",
@@ -38,6 +40,7 @@
     "@types/bun": "^1.4.0",
     "@types/node": "^22.20.1",
     "@typescript/native-preview": "latest",
+    "alchemy": "2.0.0-beta.88",
     "oxlint": "1.90.0",
     "oxlint-tsgolint": "7.0.2005",
     "tailwindcss": "^4.3.3",
@@ -45,5 +48,8 @@
     "typescript": "7.0.2",
     "vite": "^8.2.2",
     "vitest": "^5.0.3"
+  },
+  "patchedDependencies": {
+    "@krak-stack/auth@0.9.0": "patches/@krak-stack%2Fauth@0.9.0.patch"
   }
 }

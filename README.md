@@ -4,19 +4,40 @@ A full-stack starter built with **Effect UI HTML** and **Effect HTTP**. It inclu
 
 ## Quick start
 
-Use [Bun](https://bun.sh/) 1.4.4 (the version pinned in the Docker image). To use the API and task workspace, you'll also need a PostgreSQL database and a KrakStack Auth project.
+Start Docker for PostgreSQL and use [Bun](https://bun.sh/) 1.4.4. The template requires an existing, onboarded KrakStack Auth server. Sign in as an administrator when prompted. No `.env` file is required.
+
+For Auth running in development mode on the same host at [localhost:3001](http://localhost:3001):
 
 ```bash
-cp .env.example .env
 bun install --frozen-lockfile
 bun run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The home and documentation pages don't need a database. For the API and workspace, update your `.env` using [`.env.example`](.env.example) as a reference:
+Open [http://localhost:3000](http://localhost:3000). [Alchemy](alchemy.run.ts) starts Vite and publishes PostgreSQL 18 on `127.0.0.1:15432`. Keep `.alchemy/` private. To change the app port, prefix the command with `PORT=3100` and ensure Auth trusts that origin.
+
+**Docker or remote Auth:** The required webhook must be reachable from Auth. Forward a public HTTPS origin you control to Vite, add that origin to Auth’s trusted origins, and use it for each deployment. For example:
+
+```bash
+VITE_SITE_URL=https://app.example.com bun run dev
+```
+
+Run `bun run test` with Docker running. [Vitest setup](tests/database.ts) creates a unique Alchemy stage per run, starts PostgreSQL on a free loopback port, migrates it once and removes it after the run. Tests run independently of the development stack and Auth server.
+
+### External Auth
+
+To use another server, set `KRAKSTACK_AUTH_ADMIN_URL` to its HTTPS origin for each Alchemy command. Use a separate stage for each Auth instance. `KrakstackAuth.providers({ url })` uses the normal admin APIs and keeps the login session in memory. The stack manages the app’s project, domain, and scoped service key. Until the Auth SDK release includes the Alchemy exports, Bun applies the SDK patch in `patches/` during install.
+
+`KrakstackAuth.App` registers `/api/webhooks/auth` on the app origin and passes Auth’s signing secret to the server for account and organization cleanup.
+
+`bun alchemy destroy --stage local` deletes the application project, domain, webhook, service key and development database. The external Auth server and accounts remain.
+
+### Using your own services
+
+To start Vite directly with `bun --bun vite dev`, use [`.env.example`](.env.example) as a reference:
 
 - Set `DATABASE_URL` to your PostgreSQL database. Effect's Postgres migrator applies [the migrations](src/db/migrations) when the API initializes; there is no separate schema push step.
-- Set `VITE_SITE_URL` to the app URL. Set `VITE_KRAKSTACK_AUTH_URL` and `VITE_KRAKSTACK_AUTH_PROJECT_ID` to your KrakStack Auth URL and project ID.
-- Configure the server-side Auth settings in `.env.example`, including `KRAKSTACK_AUTH_URL`, the service API key, and `APP_SECRET`. Configure the project's webhook to point to `/api/webhooks/auth` on this app and copy its signing secret into `KRAKSTACK_AUTH_WEBHOOK_SECRET`. Keep secrets out of `VITE_` variables.
+- Set `VITE_SITE_URL` to the app URL and `VITE_KRAKSTACK_AUTH_PROJECT_ID` to the Auth project ID.
+- Configure `KRAKSTACK_AUTH_URL`, the service API key, and `APP_SECRET`. Register `/api/webhooks/auth` with Auth and set `KRAKSTACK_AUTH_WEBHOOK_SECRET` to the signing secret it returns. Keep secrets out of `VITE_` variables.
 
 ## How Effect UI fits together
 
@@ -55,15 +76,16 @@ Keep local UI state in component Models, use Queries for server reads, and use C
 
 | Command | Description |
 | --- | --- |
-| `bun run dev` | Start Vite on port 3000 by default. |
+| `bun run dev` | Run Alchemy’s local stage to manage PostgreSQL and Auth registration and start Vite on port 3000 by default. |
 | `bun run lint` | Run Oxlint. |
-| `bun --bun run test` | Run Vitest. Database tests use a separate `TEST_DATABASE_URL`. |
+| `bun run test` | Run Vitest with a temporary PostgreSQL database. |
+| `bun run test:watch` | Keep the test database running until watch mode exits. |
 | `bun check` | Run TypeScript type checking. |
 | `bun run build` | Build browser assets to `dist/client` and the server handler to `dist/server`. |
 | `bun run start` | Serve the production build via Effect HTTP on `PORT` (default `3000`). |
 
-For production, run `bun run build` followed by `bun run start`, or build the included [Dockerfile](Dockerfile). Supply the public `VITE_` settings at build time and server secrets at runtime.
+For production, run `bun run build` followed by `bun run start`, or build the included [Dockerfile](Dockerfile). Supply the public `VITE_` settings at build time and server secrets at runtime. The Dockerfile also takes `VITE_KRAKSTACK_AUTH_URL` as a build argument for the server’s `KRAKSTACK_AUTH_URL`.
 
 ## Telemetry
 
-Server telemetry is configured in [`src/api-handler.ts`](src/api-handler.ts); browser events and web vitals are configured in [`src/app/telemetry.ts`](src/app/telemetry.ts). To export telemetry, supply an OTLP/HTTP collector using the `OTEL_*` settings in [`.env.example`](.env.example). The template does not provision a collector. Review consent requirements and apply payload and rate limits before exposing browser ingestion publicly.
+Server telemetry is configured in [`src/api-handler.ts`](src/api-handler.ts); browser events and web vitals are configured in [`src/app/telemetry.ts`](src/app/telemetry.ts). To export telemetry, set `OTEL_SDK_DISABLED=false` and point `OTEL_EXPORTER_OTLP_ENDPOINT` at your OTLP/HTTP collector. The template does not provision a collector. Review consent requirements and apply payload and rate limits before exposing browser ingestion publicly.

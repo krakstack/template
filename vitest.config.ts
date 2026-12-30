@@ -1,7 +1,4 @@
-import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
-
-const env = loadEnv(process.env.NODE_ENV ?? "test", process.cwd(), "");
 
 export default defineConfig({
   resolve: {
@@ -10,13 +7,11 @@ export default defineConfig({
     },
   },
   test: {
+    globalSetup: ["./tests/database.ts"],
     server: {
       deps: {
         inline: ["@krak-stack/auth", "@krak-stack/registry"],
       },
-    },
-    env: {
-      TEST_DATABASE_URL: process.env.TEST_DATABASE_URL ?? env.TEST_DATABASE_URL,
     },
     include: [
       "src/**/*.test.ts",

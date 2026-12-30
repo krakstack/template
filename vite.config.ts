@@ -20,6 +20,9 @@ const config = defineConfig({
   ssr: { noExternal: ["@krak-stack/auth", "@krak-stack/registry"] },
   server: {
     port: Number(process.env.PORT) || 3000,
+    allowedHosts: process.env.VITE_SITE_URL
+      ? [new URL(process.env.VITE_SITE_URL).hostname]
+      : [],
   },
   plugins: [
     paraglideVitePlugin({
