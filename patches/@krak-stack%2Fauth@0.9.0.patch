@@ -136,14 +136,13 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..43aa6eb9864608b29101f38fc254c7be90f83451
 --- /dev/null
 +++ b/dist/alchemy/docker.d.ts
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,14 @@
 +import * as Docker from "@alchemy.run/docker";
 +import * as Alchemy from "alchemy";
 +import { Effect, Layer, Redacted } from "effect";
 +export declare const providers: () => Layer.Layer<Docker.Docker | Alchemy.Provider<Alchemy.Random> | Docker.Providers, never, Alchemy.AlchemyContext | import("effect/process/ChildProcessSpawner").ChildProcessSpawner | import("effect/FileSystem").FileSystem | import("effect/Path").Path | Alchemy.Stack | Alchemy.Stage>;
 +export interface BackendOptions {
 +    readonly image: string | Docker.Image | Docker.RemoteImage;
-+    readonly origins: readonly string[];
 +    readonly port?: number;
 +    readonly adminOrganizationId?: string;
 +}
@@ -157,7 +156,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..1054b6e295bb78d1c58c7492eefcfb27eb9f6f70
 --- /dev/null
 +++ b/dist/alchemy/docker.js
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,51 @@
 +import * as Docker from "@alchemy.run/docker";
 +import * as Alchemy from "alchemy";
 +import * as Output from "alchemy/Output";
@@ -188,22 +187,17 @@ index 0000000000000000000000000000000000000000..1054b6e295bb78d1c58c7492eefcfb27
 +        start: true,
 +    });
 +    const adminKey = yield* Alchemy.makeRandom(`${id}AdminKey`);
-+    const origins = [url, ...options.origins].join(",");
 +    const server = yield* Docker.Container(id, {
 +        image: options.image,
 +        networks: [{ name: network.name }],
 +        ports: [{ external: `127.0.0.1:${port}`, internal: 3000 }],
 +        environment: {
 +            DATABASE_URL: Output.map(Output.all(password, postgres.name), ([secret, host]) => Redacted.make(`postgresql://krakstack:${Redacted.value(secret)}@${host}:5432/auth`)),
-+            APP_SECRET: yield* Alchemy.makeRandom(`${id}AppSecret`),
-+            BETTER_AUTH_SECRET: yield* Alchemy.makeRandom(`${id}SessionSecret`),
++            // Keep the resource ID stable for existing encrypted SSO settings.
++            APP_SECRET: yield* Alchemy.makeRandom(`${id}SessionSecret`),
 +            AUTH_ADMIN_KEY: adminKey,
 +            VITE_KRAKSTACK_AUTH_ORGANIZATION_ID: options.adminOrganizationId ?? "local",
-+            VITE_KRAKSTACK_AUTH_URL: url,
 +            VITE_SITE_URL: url,
-+            BETTER_AUTH_URL: url,
-+            BETTER_AUTH_TRUSTED_ORIGINS: origins,
-+            BETTER_AUTH_VALID_AUDIENCES: origins,
 +            AUTH_WORKFLOW_RUNNER: "single",
 +            OTEL_SERVICE_NAME: "krakstack-auth-local",
 +            OTEL_SDK_DISABLED: "true",
