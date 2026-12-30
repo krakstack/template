@@ -1,4 +1,4 @@
-import { Effect, Layer, Schema } from "effect";
+import { Config, Effect, Layer, Schema } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
 import {
   ActorRequired,
@@ -33,7 +33,7 @@ const authProxyLayer = HttpRouter.add(
   "*",
   "/api/auth/*",
   proxyAuthHttpEffect(
-    Schema.decodeUnknownSync(AuthUrl)(process.env.KRAKSTACK_AUTH_URL),
+    Effect.runSync(Config.schema(AuthUrl, "KRAKSTACK_AUTH_URL")),
   ).pipe(Effect.orDie),
 ).pipe(HttpRouter.provideRequest(FetchHttpClient.layer));
 

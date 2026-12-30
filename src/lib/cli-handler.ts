@@ -1,5 +1,5 @@
 import { BunRuntime, BunServices } from "@effect/platform-bun";
-import { Config, Data, Effect, Layer, Option } from "effect";
+import { Config, Data, Effect, Layer, Option, Stdio } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { makeHttpApiCli } from "@krak-stack/registry/httpapi/cli";
 import { HttpApiAdapter } from "@krak-stack/registry/httpapi/adapter";
@@ -29,16 +29,25 @@ const adapterLayer = Layer.unwrap(
   }),
 );
 
-class CliCommandError extends Data.TaggedError("CliCommandError")<{ readonly cause: unknown }> {}
+class CliCommandError extends Data.TaggedError("CliCommandError")<{
+  readonly cause: unknown;
+}> {}
 const runCommand = <A, E, R>(
   run: (args: ReadonlyArray<string>) => Effect.Effect<A, E, R>,
   args: ReadonlyArray<string>,
-) => Effect.mapError(Effect.suspend(() => run(args)), (cause) => new CliCommandError({ cause }));
+) =>
+  Effect.mapError(
+    Effect.suspend(() => run(args)),
+    (cause) => new CliCommandError({ cause }),
+  );
 
-export const runCli = (args = process.argv.slice(2)) =>
+export const runCli = (args?: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const { run } = yield* makeHttpApiCli();
-    yield* runCommand(run, args);
+    yield* runCommand(
+      run,
+      args ?? (yield* Stdio.Stdio.use((stdio) => stdio.args)),
+    );
   }).pipe(
     Effect.withSpan("cli.run"),
     Effect.provide(

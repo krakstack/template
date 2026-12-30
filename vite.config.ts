@@ -1,15 +1,14 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import { paraglideVitePlugin } from "@inlang/paraglide-js";
-import { fileURLToPath, URL } from "node:url";
 
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 
 import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
-const config = defineConfig({
+export default defineConfig(({ mode }) => ({
   resolve: {
-    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+    alias: { "@": `${import.meta.dirname}/src` },
     dedupe: ["effect"],
     tsconfigPaths: true,
   },
@@ -21,7 +20,7 @@ const config = defineConfig({
     noExternal: ["@krak-stack/auth", "@krak-stack/registry"],
   },
   server: {
-    port: Number(process.env.PORT) || 3000,
+    port: Number(loadEnv(mode, import.meta.dirname, "PORT").PORT) || 3000,
   },
   plugins: [
     paraglideVitePlugin({
@@ -44,6 +43,4 @@ const config = defineConfig({
     tanstackStart(),
     viteReact(),
   ],
-});
-
-export default config;
+}));
