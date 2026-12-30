@@ -7,7 +7,7 @@ import { paraglideMiddleware } from "./paraglide/server.js";
 import { localizeHref } from "./paraglide/runtime.js";
 import { App, type AppProps } from "./app/app";
 import { pageLocation } from "./router";
-import { docsLayer } from "./lib/app-docs.server";
+import { docsHttpLayer, docsLayer } from "./lib/app-docs.server";
 
 const page = (req: Request, docs: ReturnType<typeof Docs.of>) => paraglideMiddleware(req, async ({ locale }) => {
   const { route, search } = pageLocation(req.url);
@@ -40,7 +40,11 @@ const page = (req: Request, docs: ReturnType<typeof Docs.of>) => paraglideMiddle
         headers: { Location: `${redirectTo}${search}` },
       });
     }
-    return render({ route, locale }, page ? 200 : 404);
+    return render({
+      route,
+      locale,
+      ...(page && { article: { title: page.title, description: page.description } }),
+    }, page ? 200 : 404);
   }
   return render({ route }, route._tag === "NotFound" ? 404 : 200);
 });
@@ -77,7 +81,7 @@ const pages = HttpRouter.use((router) => Effect.gen(function* () {
 
 export default Layer.merge(
   api,
-  pages.pipe(
+  Layer.merge(pages, docsHttpLayer).pipe(
     Layer.provide(docsLayer),
     Layer.provide(HttpServer.layerServices),
   ),

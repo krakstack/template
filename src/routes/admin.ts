@@ -51,7 +51,7 @@ const Workspace = Html.component({
     const { emailHint, needsSignIn, returnTo } = resolveSignIn({
       user: session?.user,
       search: h.props.search,
-      returnTo: `${currentPath}${h.props.search}`,
+      returnTo: `${currentPath}${h.props.search}${h.props.hash ?? ""}`,
     });
     if (!session || needsSignIn) {
       const login = new URL(authLoginUrl(returnTo ?? currentPath, locale, emailHint));

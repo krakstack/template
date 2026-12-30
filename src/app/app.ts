@@ -1,6 +1,6 @@
 import { Layer, Schema } from "effect";
-import { Component } from "effect/ui";
-import { Html } from "effect/ui/html";
+import { Component, Head } from "effect/ui";
+import { Html, HtmlHead } from "effect/ui/html";
 import { DocsLocale } from "@krak-stack/registry/docs/api";
 import { AuthLoading } from "./auth-provider";
 import { NotFoundPage } from "@/routes/not-found";
@@ -31,6 +31,10 @@ const Workspace = Html.component({
 export const AppProps = Schema.Struct({
   route: AppRoute,
   locale: Schema.optionalKey(DocsLocale),
+  article: Schema.optionalKey(Schema.Struct({
+    title: Schema.String,
+    description: Schema.String,
+  })),
 }).annotate({ identifier: "AppProps" });
 
 export const App = Html.component({
@@ -42,7 +46,11 @@ export const App = Html.component({
 }).make({
   init: () => null,
   update: () => null,
-  head: pageHead,
+  head: ({ props }) => props.article ? [
+    Head.title(props.article.title),
+    HtmlHead.lang(props.locale ?? "en"),
+    HtmlHead.meta({ name: "description", content: props.article.description }),
+  ] : pageHead(),
   view: (h) => {
     const workspace = (admin: boolean) => Workspace(h, {
       props: { admin },

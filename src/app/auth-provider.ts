@@ -11,6 +11,7 @@ import { Access } from "@/services/auth/access";
 export const RouteProps = Schema.Struct({
   pathname: Schema.String,
   search: Schema.String,
+  hash: Schema.optionalKey(Schema.String),
 }).annotate({ identifier: "AuthRouteProps" });
 
 export const AuthProvider = KrakstackAuthProvider;

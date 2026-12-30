@@ -14,10 +14,10 @@ const config = defineConfig({
   },
   build: { outDir: "dist/client" },
   optimizeDeps: {
-    exclude: ["@krak-stack/registry"],
+    exclude: ["@krak-stack/auth", "@krak-stack/registry"],
     include: ["effect", "effect/ui", "effect/ui/html", "effect/ui/kit"],
   },
-  ssr: { noExternal: ["@krak-stack/registry"] },
+  ssr: { noExternal: ["@krak-stack/auth", "@krak-stack/registry"] },
   server: {
     port: Number(process.env.PORT) || 3000,
   },
