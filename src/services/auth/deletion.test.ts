@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { Hex } from "effect/encoding";
 import { describe, expect, it } from "@effect/vitest";
 import { AuthMiddleware } from "@krak-stack/auth/server";
 import type {
@@ -94,11 +94,21 @@ describe("auth deletion webhooks", () => {
           }
         }
         const timestamp = DateTime.formatIso(yield* DateTime.now);
-        const signed = (
+        const encoder = new TextEncoder();
+        const key = yield* Effect.promise(() =>
+          crypto.subtle.importKey(
+            "raw",
+            encoder.encode(secret),
+            { name: "HMAC", hash: "SHA-256" },
+            false,
+            ["sign"],
+          ),
+        );
+        const signed = Effect.fn("WebhookTest.sign")(function* (
           event: string,
           data: DeletionData,
           id = crypto.randomUUID(),
-        ) => {
+        ) {
           const body = JSON.stringify({
             event,
             data: { projectId, ...data },
@@ -108,13 +118,21 @@ describe("auth deletion webhooks", () => {
             headers: {
               "webhook-id": id,
               "webhook-timestamp": timestamp,
-              "webhook-signature": createHmac("sha256", secret)
-                .update(`${id}.${timestamp}.${body}`)
-                .digest("hex"),
+              "webhook-signature": Hex.encode(
+                new Uint8Array(
+                  yield* Effect.promise(() =>
+                    crypto.subtle.sign(
+                      "HMAC",
+                      key,
+                      encoder.encode(`${id}.${timestamp}.${body}`),
+                    ),
+                  ),
+                ),
+              ),
             },
           };
-        };
-        const post = (input: ReturnType<typeof signed>) =>
+        });
+        const post = (input: Effect.Success<ReturnType<typeof signed>>) =>
           http.pipe(
             Effect.provideService(
               HttpServerRequest.HttpServerRequest,
@@ -126,7 +144,7 @@ describe("auth deletion webhooks", () => {
               ),
             ),
           );
-        const account = signed("user.deletion_requested", {
+        const account = yield* signed("user.deletion_requested", {
           userId,
           scope: "account",
         });
@@ -138,7 +156,7 @@ describe("auth deletion webhooks", () => {
         ).toBe(401);
         expect(
           (yield* post(
-            signed("user.deletion_requested", {
+            yield* signed("user.deletion_requested", {
               projectId: "wrong",
               userId,
               scope: "account",
@@ -168,14 +186,14 @@ describe("auth deletion webhooks", () => {
         ).toHaveLength(2);
         expect(
           (yield* post(
-            signed(
+            yield* signed(
               "user.deletion_requested",
               { userId: otherUserId, scope: "account" },
               account.headers["webhook-id"],
             ),
           )).status,
         ).toBe(409);
-        const organization = signed("organization.deletion_requested", {
+        const organization = yield* signed("organization.deletion_requested", {
           organizationId: orgId,
           scope: "organization",
         });

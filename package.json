@@ -24,7 +24,7 @@
     "@effect/sql-pg": "4.2.2",
     "@inlang/paraglide-js": "^2.25.0",
     "@krak-stack/auth": "0.9.1",
-    "@krak-stack/registry": "0.11.48",
+    "@krak-stack/registry": "0.11.50",
     "@tanstack/highlight": "^0.0.10",
     "cn": "0.3.3",
     "effect": "4.2.2"

@@ -1,4 +1,4 @@
-import { Effect, Layer, Schema } from "effect";
+import { Config, Effect, Layer, Schema } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
 import {
   ActorRequired,
@@ -32,13 +32,17 @@ const authProxyLayer = HttpRouter.add(
   "*",
   "/api/auth/*",
   proxyAuthHttpEffect(
-    Schema.decodeUnknownSync(AuthUrl)(process.env.KRAKSTACK_AUTH_URL),
+    Effect.runSync(Config.schema(AuthUrl, "KRAKSTACK_AUTH_URL")),
   ).pipe(Effect.orDie),
 ).pipe(HttpRouter.provideRequest(FetchHttpClient.layer));
 
 const migrationLayer = Layer.effectDiscard(migrate);
 
-const healthLayer = HttpApiBuilder.group(TemplateApi, "health", healthHandler).pipe(
+const healthLayer = HttpApiBuilder.group(
+  TemplateApi,
+  "health",
+  healthHandler,
+).pipe(
   Layer.provideMerge(
     HealthService.layerWith({
       checks: {
@@ -62,7 +66,11 @@ const httpApiLayer = HttpApiBuilder.layer(TemplateApi, {
 }).pipe(
   Layer.provideMerge(healthLayer),
   Layer.provide(tasksHandler),
-  Layer.provide(HttpApiBuilder.group(TemplateApi, "docs", Docs.apiHandlers).pipe(Layer.provide(docsLayer))),
+  Layer.provide(
+    HttpApiBuilder.group(TemplateApi, "docs", Docs.apiHandlers).pipe(
+      Layer.provide(docsLayer),
+    ),
+  ),
   Layer.provide(AuthMiddleware.layer({ onDeleteUser, onDeleteOrganization })),
   Layer.provide(ActorRequired.layer(Access)),
   Layer.provideMerge(Tasks.layer),

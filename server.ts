@@ -1,5 +1,4 @@
-import { join } from "node:path";
-import { Config, Effect, FileSystem, Layer } from "effect";
+import { Config, Effect, FileSystem, Layer, Path } from "effect";
 import { BunHttpServer, BunRuntime } from "@effect/platform-bun";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
@@ -17,11 +16,14 @@ const routes = HttpRouter.use((router) =>
       (build: Build) => Effect.promise(build.dispose),
     );
     const fs = yield* FileSystem.FileSystem;
-    const assets = yield* fs.readDirectory(clientDirectory, { recursive: true });
+    const path = yield* Path.Path;
+    const assets = yield* fs.readDirectory(clientDirectory, {
+      recursive: true,
+    });
     for (const asset of assets) {
       // Vite's index.html is the document template, not a public page.
       if (asset === "index.html") continue;
-      const file = join(clientDirectory, asset);
+      const file = path.join(clientDirectory, asset);
       if ((yield* fs.stat(file)).type !== "File") continue;
       const response = HttpServerResponse.file(file, {
         headers: {
@@ -44,7 +46,11 @@ const routes = HttpRouter.use((router) =>
 );
 
 HttpRouter.serve(routes, { disableLogger: true }).pipe(
-  Layer.provide(BunHttpServer.layerConfig({ port: Config.Port("PORT").pipe(Config.withDefault(3000)) })),
+  Layer.provide(
+    BunHttpServer.layerConfig({
+      port: Config.Port("PORT").pipe(Config.withDefault(3000)),
+    }),
+  ),
   Layer.launch,
   BunRuntime.runMain,
 );

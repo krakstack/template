@@ -13,7 +13,11 @@ export default Alchemy.Stack(
       Alchemy.RandomProvider(),
       Command.providers(),
       KrakstackAuth.providers({
-        url: process.env.KRAKSTACK_AUTH_ADMIN_URL ?? "http://localhost:3001",
+        url: Effect.runSync(
+          Config.String("KRAKSTACK_AUTH_ADMIN_URL").pipe(
+            Config.withDefault("http://localhost:3001"),
+          ),
+        ),
       }),
     ),
     state: Alchemy.localState(),
@@ -26,7 +30,9 @@ export default Alchemy.Stack(
 
     const port = yield* Config.Port("PORT").pipe(Config.withDefault(3000));
     const site = new URL(
-      process.env.VITE_SITE_URL ?? `http://localhost:${port}`,
+      yield* Config.String("VITE_SITE_URL").pipe(
+        Config.withDefault(`http://localhost:${port}`),
+      ),
     );
     const auth = yield* KrakstackAuth.App("Template", {
       name: "KrakStack Template",
