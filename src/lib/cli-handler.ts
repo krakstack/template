@@ -1,5 +1,5 @@
 import { BunRuntime, BunServices } from "@effect/platform-bun";
-import { Config, Data, Effect, Layer, Option, Stdio } from "effect";
+import { Config, Data, Effect, Layer, Option, Schema, Stdio } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { makeHttpApiCli } from "@krak-stack/registry/httpapi/cli";
 import { HttpApiAdapter } from "@krak-stack/registry/httpapi/adapter";
@@ -12,7 +12,10 @@ const adapterLayer = Layer.unwrap(
   Effect.gen(function* () {
     const baseUrl = yield* Config.URL("VITE_SITE_URL");
     const apiKey = yield* Config.option(
-      Config.NonEmptyString("KRAKSTACK_TEMPLATE_API_KEY"),
+      Config.schema(
+        Schema.Redacted(Schema.NonEmptyString),
+        "KRAKSTACK_TEMPLATE_API_KEY",
+      ),
     );
 
     return HttpApiAdapter.layer({

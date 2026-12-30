@@ -1,4 +1,3 @@
-import { SecureRandom } from "effect/crypto";
 import { describe, expect, it } from "@effect/vitest";
 import { Events } from "@krak-stack/registry/events";
 import { AuthMiddleware } from "@krak-stack/auth/server";
@@ -17,11 +16,6 @@ import { SqlClient, SqlSchema } from "effect/sql";
 
 import { testDatabase } from "../../../tests/database-layer";
 import { BrowserCrypto } from "@effect/platform-browser";
-
-const random = Effect.runSync(
-  SecureRandom.SecureRandom.pipe(Effect.provide(SecureRandom.layerWebCrypto)),
-);
-const randomUUID = () => Effect.runSync(random.uuidV7());
 
 const eventsLayer = Events.layerWith({ geolocation: "cloudflare" }).pipe(
   Layer.provide(BrowserCrypto.layer),
@@ -105,8 +99,11 @@ describe("events package integration", () => {
                           ).toString(),
                           attributes: [
                             attribute("app.event.schema.version", "1"),
-                            attribute("log.record.uid", randomUUID()),
-                            attribute("analytics.page_view.id", randomUUID()),
+                            attribute("log.record.uid", crypto.randomUUID()),
+                            attribute(
+                              "analytics.page_view.id",
+                              crypto.randomUUID(),
+                            ),
                             attribute("url.path", "/en/"),
                           ],
                         },
@@ -172,7 +169,7 @@ describe("events package integration", () => {
   it.effect(
     "persists and deduplicates server events and rolls back with the caller transaction",
     () => {
-      const serviceName = `events-test-${randomUUID()}`;
+      const serviceName = `events-test-${crypto.randomUUID()}`;
       const layer = eventsLayer.pipe(
         Layer.provideMerge(testDatabase),
         Layer.provideMerge(Otlp.layer),
@@ -188,7 +185,7 @@ describe("events package integration", () => {
           ),
         );
         const input = {
-          eventId: randomUUID(),
+          eventId: crypto.randomUUID(),
           name: "task.created",
           category: "audit" as const,
           target: { id: "task-1", name: "Task 1", type: "task" },
@@ -248,7 +245,7 @@ describe("events package integration", () => {
   it.effect(
     "ingests browser OTLP through the configured processor, rejects spoofing and survives collector failure",
     () => {
-      const serviceName = `events-test-${randomUUID()}`;
+      const serviceName = `events-test-${crypto.randomUUID()}`;
       const forwarded: string[] = [];
       let authUnavailable = false;
       let authenticated = true;
@@ -325,7 +322,7 @@ describe("events package integration", () => {
           key,
           value: { stringValue: value },
         });
-        const eventId = randomUUID();
+        const eventId = crypto.randomUUID();
         const makeBody = (id: string) =>
           JSON.stringify({
             resourceLogs: [
@@ -350,7 +347,10 @@ describe("events package integration", () => {
                         attributes: [
                           attribute("app.event.schema.version", "1"),
                           attribute("log.record.uid", id),
-                          attribute("analytics.page_view.id", randomUUID()),
+                          attribute(
+                            "analytics.page_view.id",
+                            crypto.randomUUID(),
+                          ),
                           attribute("url.path", "/en/"),
                           attribute("user.id", "forged-user"),
                           attribute("session.id", "forged-session"),
@@ -378,7 +378,7 @@ describe("events package integration", () => {
                     origin,
                     "content-type": "application/json",
                     "user-agent": "events-integration-test",
-                    cookie: `test-session=${randomUUID()}`,
+                    cookie: `test-session=${crypto.randomUUID()}`,
                     "cf-connecting-ip": "203.0.113.42",
                   },
                   body: payload,
@@ -423,7 +423,7 @@ describe("events package integration", () => {
         expect(rows[0]?.sessionId).toEqual(expect.any(String));
         expect(rows[0]?.sessionId).not.toBe("forged-session");
         authenticated = false;
-        const anonymousId = randomUUID();
+        const anonymousId = crypto.randomUUID();
         expect((yield* send(undefined, makeBody(anonymousId))).status).toBe(
           200,
         );

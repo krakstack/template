@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
 import { SqlClient } from "effect/sql";
 import { testDatabase } from "../../../tests/database-layer";
@@ -6,18 +6,21 @@ import { Tasks } from ".";
 
 const orgA = `test-org-${crypto.randomUUID()}`;
 const orgB = `test-org-${crypto.randomUUID()}`;
-const layer = Tasks.layer.pipe(Layer.provideMerge(testDatabase));
+const cleanup = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* Effect.addFinalizer(() =>
+      sql`DELETE FROM tasks WHERE organization_id IN (${orgA}, ${orgB})`.pipe(
+        Effect.orDie,
+      ),
+    );
+  }),
+);
+const layer = Layer.merge(Tasks.layer, cleanup).pipe(
+  Layer.provideMerge(testDatabase),
+);
 
 describe("organization tasks", () => {
-  afterEach(() =>
-    Effect.runPromise(
-      Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient;
-        yield* sql`DELETE FROM tasks WHERE organization_id IN (${orgA}, ${orgB})`;
-      }).pipe(Effect.provide(testDatabase)),
-    ),
-  );
-
   it.effect("scopes task reads and mutations to the organization", () =>
     Effect.gen(function* () {
       const tasks = yield* Tasks;
