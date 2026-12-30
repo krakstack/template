@@ -4,13 +4,13 @@ import { FetchHttpClient, HttpRouter, HttpServerRequest } from "effect/http";
 import { HttpApiAdapter } from "@krak-stack/registry/httpapi/adapter";
 import { makeHttpApiToolkit } from "@krak-stack/registry/httpapi/toolkit";
 
-import { Api } from "@/api";
+import { TemplateApi } from "@/api";
 import { authClientLayer, CurrentApiKey } from "@/services/auth/client/layer";
 
 const adapterLayer = Layer.unwrap(
   Effect.map(Config.URL("VITE_SITE_URL"), (baseUrl) =>
     HttpApiAdapter.layer({
-      api: Api,
+      api: TemplateApi,
       baseUrl: baseUrl.toString(),
       methods: ["get"],
     }).pipe(

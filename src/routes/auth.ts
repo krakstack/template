@@ -18,7 +18,7 @@ import { Html } from "effect/ui/html";
 import { AppLocaleSwitcher } from "@/components/app-locale-switcher/html";
 import { m } from "@/paraglide/messages";
 import { getLocale, localizeHref } from "@/paraglide/runtime";
-import { safeAuthReturnPath } from "./auth-location";
+import { safeAuthReturnPath } from "@/app/auth-location";
 import {
   AuthFailure,
   AuthLoading,
@@ -29,8 +29,8 @@ import {
   NavigateDocument,
   Redirect,
   RouteProps,
-} from "./auth-provider";
-import { pageHead } from "./page-head";
+} from "@/app/auth-provider";
+import { pageHead } from "@/app/page-head";
 
 const redirectKeys = ["callbackURL", "redirect", "redirectTo", "returnTo"];
 const safeSearch = (value: string) => {

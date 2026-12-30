@@ -12,8 +12,8 @@ import { AppLocaleSwitcher } from "@/components/app-locale-switcher/html";
 import { AppThemeSwitcher } from "@/components/app-theme-switcher/html";
 import { m } from "@/paraglide/messages";
 import { getLocale, localizeHref } from "@/paraglide/runtime";
-import { TasksPage } from "@/services/task/client/workspace";
-import { authLoginUrl } from "./auth-location";
+import { TasksPage } from "@/services/task/client/components/workspace";
+import { authLoginUrl } from "@/app/auth-location";
 import {
   AuthFailure,
   AuthLoading,
@@ -24,8 +24,8 @@ import {
   NavigateDocument,
   Redirect,
   RouteProps,
-} from "./auth-provider";
-import { pageHead } from "./page-head";
+} from "@/app/auth-provider";
+import { pageHead } from "@/app/page-head";
 
 const AdminMessage = UiSchema.TaggedEnum({
   SignedOut: { href: Schema.String },
@@ -60,9 +60,9 @@ const Workspace = Html.component({
 
     const organizationId = session.session.activeOrganizationId;
     const adminHref = localizeHref("/admin");
-    const workspaceKey = `${session.user.id}:${organizationId}`;
+    const scopeKey = session.session.id;
     const content: View.Content<typeof AdminMessage.Type, never> = organizationId
-      ? TasksPage(h, { key: workspaceKey, props: { organizationId } })
+      ? TasksPage(h, { key: `${scopeKey}:${organizationId}`, props: { organizationId, scopeKey } })
       : h.p.class("text-muted-foreground p-6").children(m.organization_select_required());
 
     const groups: NavGroup[] = [

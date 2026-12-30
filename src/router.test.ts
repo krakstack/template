@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import { pageLocation } from "./routes";
+import { pageLocation } from "./router";
 
 it.each([
   ["/fr/", "Home", "/"],

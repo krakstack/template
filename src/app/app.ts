@@ -3,13 +3,13 @@ import { Component } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { DocsLocale } from "@krak-stack/registry/docs/api";
 import { AuthLoading } from "./auth-provider";
-import { NotFoundPage } from "./not-found";
+import { NotFoundPage } from "@/routes/not-found";
 import { pageHead } from "./page-head";
-import { DocsPage, HomePage } from "./public";
-import { AppRoute, documentLocation } from "./routes";
+import { DocsPage, HomePage } from "@/routes/public";
+import { AppRoute, documentLocation } from "@/router";
 
-const AdminPage = Component.lazy("AdminPage", () => import("./admin").then(({ AdminPage }) => AdminPage));
-const AuthPage = Component.lazy("AuthPage", () => import("./auth").then(({ AuthPage }) => AuthPage));
+const AdminPage = Component.lazy("AdminPage", () => import("@/routes/admin").then(({ AdminPage }) => AdminPage));
+const AuthPage = Component.lazy("AuthPage", () => import("@/routes/auth").then(({ AuthPage }) => AuthPage));
 
 const Workspace = Html.component({
   name: "Workspace",
@@ -21,7 +21,9 @@ const Workspace = Html.component({
   init: () => null,
   update: () => null,
   view: (h) => {
-    const props = documentLocation(window.location.href);
+    const location = globalThis.window?.location;
+    if (!location) return AuthLoading(h);
+    const props = documentLocation(location.href);
     return (h.props.admin ? AdminPage : AuthPage)(h, { props, fallback: () => AuthLoading(h) });
   },
 }).pipe(Component.provide(Layer.empty, { server: false }));

@@ -1,7 +1,7 @@
 import { Effect, Option } from "effect";
 import { CurrentActor, withPolicy } from "@krak-stack/registry/access";
 import { HttpApiBuilder, HttpApiError } from "effect/http-api";
-import { Api } from "@/api";
+import { TemplateApi } from "@/api";
 import { Access } from "@/services/auth/access";
 import { requireOrganization } from "@/services/auth/organization";
 import { Tasks } from ".";
@@ -13,7 +13,7 @@ const currentMember = Effect.gen(function* () {
   return member.type === "user" ? { id: member.userId } : null;
 });
 
-export const tasksHandler = HttpApiBuilder.group(Api, "tasks", (handlers) =>
+export const tasksHandler = HttpApiBuilder.group(TemplateApi, "tasks", (handlers) =>
   handlers
     .handle("listTasks", ({ params }) =>
       Effect.gen(function* () {

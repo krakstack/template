@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { Html } from "effect/ui/html";
 import { localizeHref } from "@/paraglide/runtime";
 import { m } from "@/paraglide/messages";
-import { pageHead } from "./page-head";
+import { pageHead } from "@/app/page-head";
 
 export const NotFoundPage = Html.component({
   name: "AppNotFound",

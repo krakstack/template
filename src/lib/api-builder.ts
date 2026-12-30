@@ -12,7 +12,7 @@ import {
 import { FetchHttpClient, HttpRouter } from "effect/http";
 import { SqlClient } from "effect/sql";
 
-import { Api } from "@/api";
+import { TemplateApi } from "@/api";
 import { Docs } from "@krak-stack/registry/docs";
 import { docsLayer } from "@/lib/app-docs.server";
 import { migrate } from "@/db/migrate";
@@ -38,7 +38,7 @@ const authProxyLayer = HttpRouter.add(
 
 const migrationLayer = Layer.effectDiscard(migrate);
 
-const healthLayer = HttpApiBuilder.group(Api, "health", healthHandler).pipe(
+const healthLayer = HttpApiBuilder.group(TemplateApi, "health", healthHandler).pipe(
   Layer.provideMerge(
     HealthService.layerWith({
       checks: {
@@ -57,12 +57,12 @@ const healthLayer = HttpApiBuilder.group(Api, "health", healthHandler).pipe(
   ),
 );
 
-const httpApiLayer = HttpApiBuilder.layer(Api, {
+const httpApiLayer = HttpApiBuilder.layer(TemplateApi, {
   openapiPath: "/api/openapi.json",
 }).pipe(
   Layer.provideMerge(healthLayer),
   Layer.provide(tasksHandler),
-  Layer.provide(HttpApiBuilder.group(Api, "docs", Docs.apiHandlers).pipe(Layer.provide(docsLayer))),
+  Layer.provide(HttpApiBuilder.group(TemplateApi, "docs", Docs.apiHandlers).pipe(Layer.provide(docsLayer))),
   Layer.provide(AuthMiddleware.layer({ onDeleteUser, onDeleteOrganization })),
   Layer.provide(ActorRequired.layer(Access)),
   Layer.provideMerge(Tasks.layer),

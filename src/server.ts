@@ -6,7 +6,7 @@ import { document } from "virtual:effect/ui/document";
 import { paraglideMiddleware } from "./paraglide/server.js";
 import { localizeHref } from "./paraglide/runtime.js";
 import { App, type AppProps } from "./app/app";
-import { pageLocation } from "./app/routes";
+import { pageLocation } from "./router";
 import { docsLayer } from "./lib/app-docs.server";
 
 const page = (req: Request, docs: ReturnType<typeof Docs.of>) => paraglideMiddleware(req, async ({ locale }) => {

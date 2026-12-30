@@ -2,7 +2,7 @@ import { Layer } from "effect";
 import { HttpRouter } from "effect/http";
 import { HttpApiScalar } from "effect/http-api";
 
-import { Api } from "@/api";
+import { TemplateApi } from "@/api";
 import { apiLayer } from "@/lib/api-builder";
 import { mcpLayer } from "@/lib/mcp-handler";
 import { HttpApiOtlp } from "@krak-stack/registry/opentelemetry/api";
@@ -12,7 +12,7 @@ import { AuthMiddleware } from "@krak-stack/auth/server";
 import { databaseLayer } from "@/lib/database";
 import { BrowserCrypto } from "@effect/platform-browser";
 
-const scalarLayer = HttpApiScalar.layer(Api, { path: "/api/docs" });
+const scalarLayer = HttpApiScalar.layer(TemplateApi, { path: "/api/docs" });
 const applicationLayer = Events.layerWith({
   geolocation: "cloudflare",
   requireConsent: false,

@@ -5,7 +5,7 @@ import { DocsApiGroup } from "@krak-stack/registry/docs/api";
 
 import { TasksApiGroup } from "@/services/task/api.group";
 
-export const Api = HttpApi.make("Api")
+export const TemplateApi = HttpApi.make("TemplateApi")
   .annotateMerge(
     OpenApi.annotations({
       title: "KrakStack API",

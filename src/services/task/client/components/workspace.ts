@@ -21,15 +21,22 @@ import {
   DialogViewport,
 } from "@/components/effectcn/dialog";
 import { UnsavedChangesGuard } from "@krak-stack/registry/unsaved-changes-guard/html";
-import { Effect, Option, Schema } from "effect";
+import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Component, Query, UiSchema, View } from "effect/ui";
+import { Command, Component, UiSchema, View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { AlertDialog, Dialog } from "effect/ui/kit";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
-import { appApiClient } from "@/lib/api-client";
-import { TaskSchema, CreateTaskSchema } from "../schema";
+import { TaskSchema } from "../../schema";
+import {
+  MutateTask,
+  Operation,
+  RefreshTasks,
+  Tasks,
+  TaskScope,
+  tasksBrowserLayer,
+} from "../index";
 import { taskDialogButtons, TaskFields, taskFields, taskPayload } from "./form";
 
 const Editor = UiSchema.TaggedEnum({
@@ -47,13 +54,6 @@ const hasUnsavedChanges = (
     fields.description !==
       (editor._tag === "Edit" ? (editor.task.description ?? "") : ""));
 
-const Operation = UiSchema.TaggedEnum({
-  Create: { payload: CreateTaskSchema },
-  Edit: { id: Schema.String, payload: CreateTaskSchema },
-  Toggle: { id: Schema.String, completed: Schema.Boolean },
-  Delete: { id: Schema.String },
-});
-
 const Message = UiSchema.TaggedEnum({
   Create: {},
   Close: {},
@@ -69,121 +69,18 @@ const Message = UiSchema.TaggedEnum({
   Failed: {},
 });
 
-const organizationArgs = { organizationId: Schema.String };
-class Tasks extends Query.Service<Tasks>()("Workspace/Tasks", {
-  args: organizationArgs,
-  success: Schema.Array(TaskSchema),
-  error: Schema.Defect(),
-  staleTime: "30 seconds",
-  persist: false,
-}) {
-  static readonly layer = this.toLayer((params) =>
-    Effect.flatMap(appApiClient, (client) =>
-      client.tasks.listTasks({ params }),
-    ),
-  );
-}
-
-const RefreshTasks = Command.make(
-  "Workspace/RefreshTasks",
-  { args: organizationArgs },
-  (args) => Tasks.invalidate(args).pipe(Effect.as(Component.noop)),
-);
-
-export class MutateTask extends Command.Service<MutateTask>()(
-  "Workspace/MutateTask",
-  {
-    args: {
-      ...organizationArgs,
-      operation: Operation,
-      issuedAt: Schema.DateFromString,
-    },
-    success: Schema.Boolean,
-    error: Schema.Defect(),
-    optimistic: ({ organizationId, operation, issuedAt }) => [
-      Tasks.patch({ organizationId }, (tasks) => {
-        switch (operation._tag) {
-          case "Create":
-            return [
-              {
-                id: "optimistic-new-task",
-                userId: "optimistic",
-                organizationId,
-                title: operation.payload.title,
-                description: operation.payload.description ?? null,
-                completed: false,
-                createdAt: issuedAt,
-                updatedAt: issuedAt,
-              },
-              ...tasks,
-            ];
-          case "Edit":
-            return tasks.map((task) =>
-              task.id === operation.id
-                ? {
-                    ...task,
-                    title: operation.payload.title,
-                    description: operation.payload.description ?? null,
-                    updatedAt: issuedAt,
-                  }
-                : task,
-            );
-          case "Toggle":
-            return tasks.map((task) =>
-              task.id === operation.id
-                ? {
-                    ...task,
-                    completed: operation.completed,
-                    updatedAt: issuedAt,
-                  }
-                : task,
-            );
-          case "Delete":
-            return tasks.filter((task) => task.id !== operation.id);
-        }
-      }),
-    ],
-  },
-) {
-  static readonly layer = this.toLayer(({ organizationId, operation }) =>
-    Effect.gen(function* () {
-      const { tasks } = yield* appApiClient;
-      switch (operation._tag) {
-        case "Create":
-          return yield* tasks.createTask({
-            params: { organizationId },
-            payload: operation.payload,
-          });
-        case "Edit":
-        case "Toggle":
-          return yield* tasks.updateTask({
-            params: { organizationId, id: operation.id },
-            payload:
-              operation._tag === "Toggle"
-                ? { completed: operation.completed }
-                : {
-                    title: operation.payload.title,
-                    description: operation.payload.description ?? null,
-                  },
-          });
-        case "Delete":
-          return yield* tasks.deleteTask({
-            params: { organizationId, id: operation.id },
-          });
-      }
-    }).pipe(Effect.as(true)),
-  );
-}
-
-const mutateTask = (organizationId: string, operation: typeof Operation.Type) =>
-  MutateTask.make({ organizationId, operation, issuedAt: new Date() }).pipe(
+const mutateTask = (
+  scope: typeof TaskScope.Type,
+  operation: typeof Operation.Type,
+) =>
+  MutateTask.make({ ...scope, operation, issuedAt: new Date() }).pipe(
     Command.match({ onFailure: Message.Failed, onSuccess: Message.Saved }),
     Command.afterRefetch("5 seconds"),
   );
 
 export const WorkspaceTasks = Html.component({
   name: "TasksPage",
-  props: Schema.Struct({ organizationId: Schema.String }),
+  props: TaskScope,
   model: Schema.Struct({
     editor: Schema.NullOr(Editor),
     fields: TaskFields,
@@ -196,7 +93,7 @@ export const WorkspaceTasks = Html.component({
   queries: {
     tasks: {
       query: Tasks,
-      args: ({ props }) => ({ organizationId: props.organizationId }),
+      args: ({ props }) => props,
     },
   },
   restore: false,
@@ -243,9 +140,8 @@ export const WorkspaceTasks = Html.component({
             invalid: name === "title" ? false : $.model.invalid,
           }),
     Table: ($, { event }) => {
-      const organizationId = $.props.organizationId;
       if (event._tag === "RefreshRequested")
-        return $.run(RefreshTasks.make({ organizationId }));
+        return $.run(RefreshTasks.make($.props));
       if (
         $.model.pending ||
         (event._tag !== "RowActionRequested" && event._tag !== "RowActivated")
@@ -274,7 +170,7 @@ export const WorkspaceTasks = Html.component({
         case "toggle":
           return $.evolve({ pending: true, failed: false }).run(
             mutateTask(
-              organizationId,
+              $.props,
               Operation.Toggle({
                 id: task.id,
                 completed: !task.completed,
@@ -311,7 +207,7 @@ export const WorkspaceTasks = Html.component({
         pending: true,
         invalid: false,
         failed: false,
-      }).run(mutateTask($.props.organizationId, operation));
+      }).run(mutateTask($.props, operation));
     },
     Saved: ($) =>
       $.evolve({ editor: null, pending: false, invalid: false, failed: false }),
@@ -571,7 +467,4 @@ export const WorkspaceTasks = Html.component({
   },
 });
 
-export const TasksPage = Component.provide(WorkspaceTasks, [
-  Tasks.layer,
-  MutateTask.layer,
-]);
+export const TasksPage = Component.provide(WorkspaceTasks, tasksBrowserLayer());

@@ -14,8 +14,8 @@ import { AppThemeSwitcher } from "@/components/app-theme-switcher/html";
 import { m } from "@/paraglide/messages";
 import { getLocale, localizeHref } from "@/paraglide/runtime";
 import { Access, getAccessLabels } from "@/services/auth/access";
-import { NavigateDocument } from "./auth-provider";
-import { pageHead } from "./page-head";
+import { NavigateDocument } from "@/app/auth-provider";
+import { pageHead } from "@/app/page-head";
 
 const linkClass = "hover:text-foreground rounded-sm text-muted-foreground underline-offset-4 hover:underline";
 const controlClass = "inline-flex h-10 shrink-0 items-center justify-center rounded-md border px-4 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";

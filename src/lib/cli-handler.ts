@@ -5,7 +5,7 @@ import { makeHttpApiCli } from "@krak-stack/registry/httpapi/cli";
 import { HttpApiAdapter } from "@krak-stack/registry/httpapi/adapter";
 import { Otlp } from "@krak-stack/registry/opentelemetry";
 
-import { Api } from "@/api";
+import { TemplateApi } from "@/api";
 import { authClientLayer } from "@/services/auth/client/layer";
 
 const adapterLayer = Layer.unwrap(
@@ -16,7 +16,7 @@ const adapterLayer = Layer.unwrap(
     );
 
     return HttpApiAdapter.layer({
-      api: Api,
+      api: TemplateApi,
       baseUrl: baseUrl.toString(),
       methods: ["get", "post", "put", "patch", "delete"],
     }).pipe(
