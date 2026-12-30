@@ -3,8 +3,8 @@ import { Html } from "effect/ui/html";
 import { ThemeSwitcher } from "@krak-stack/registry/theme-switcher/html";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
-import { appThemeSwitcherBehaviors, appThemeSwitcherOptions } from "./index";
-import { AppThemeSwitcherMessage as Message } from "./schema";
+import { appThemeSwitcherBehaviors, appThemeSwitcherOptions } from "../index";
+import { AppThemeSwitcherMessage as Message } from "../schema";
 
 export const AppThemeSwitcher = Html.component({
   ...appThemeSwitcherOptions,

@@ -53,14 +53,14 @@ const page = (req: Request, docs: ReturnType<typeof Docs.of>) => paraglideMiddle
 // handler's shutdown to the Vite-generated application's scope.
 const api = HttpRouter.use((router) =>
   Effect.gen(function* () {
-    let app: Promise<typeof import("./lib/api-handler")> | undefined;
+    let app: Promise<typeof import("./api-handler")> | undefined;
     yield* Effect.addFinalizer(() => Effect.promise(async () => {
       await (await app)?.dispose();
     }));
     yield* router.add("*", "/api/*", (request) =>
       Effect.flatMap(HttpServerRequest.toWeb(request), (web) =>
         Effect.promise(async () => {
-          app ??= import("./lib/api-handler");
+          app ??= import("./api-handler");
           return (await app).handler(web);
         }).pipe(Effect.map(HttpServerResponse.fromWeb)),
       ),

@@ -66,4 +66,4 @@ For production, run `bun run build` followed by `bun run start`, or build the in
 
 ## Telemetry
 
-Server telemetry is configured in [`src/lib/api-handler.ts`](src/lib/api-handler.ts); browser events and web vitals are configured in [`src/app/telemetry.ts`](src/app/telemetry.ts). To export telemetry, supply an OTLP/HTTP collector using the `OTEL_*` settings in [`.env.example`](.env.example). The template does not provision a collector. Review consent requirements and apply payload and rate limits before exposing browser ingestion publicly.
+Server telemetry is configured in [`src/api-handler.ts`](src/api-handler.ts); browser events and web vitals are configured in [`src/app/telemetry.ts`](src/app/telemetry.ts). To export telemetry, supply an OTLP/HTTP collector using the `OTEL_*` settings in [`.env.example`](.env.example). The template does not provision a collector. Review consent requirements and apply payload and rate limits before exposing browser ingestion publicly.

@@ -9,7 +9,7 @@ import { HttpApiOtlp } from "@krak-stack/registry/opentelemetry/api";
 import { Otlp } from "@krak-stack/registry/opentelemetry";
 import { Events } from "@krak-stack/registry/events";
 import { AuthMiddleware } from "@krak-stack/auth/server";
-import { databaseLayer } from "@/lib/database";
+import { databaseLayer } from "@/db";
 import { BrowserCrypto } from "@effect/platform-browser";
 
 const scalarLayer = HttpApiScalar.layer(TemplateApi, { path: "/api/docs" });

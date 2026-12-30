@@ -16,7 +16,7 @@ import {
 import { FetchHttpClient, HttpRouter, HttpServerRequest } from "effect/http";
 import { SqlClient, SqlSchema } from "effect/sql";
 
-import { databaseLayer } from "@/lib/database";
+import { databaseLayer } from "@/db";
 import { BrowserCrypto } from "@effect/platform-browser";
 
 const random = Effect.runSync(

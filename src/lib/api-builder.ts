@@ -16,7 +16,7 @@ import { TemplateApi } from "@/api";
 import { Docs } from "@krak-stack/registry/docs";
 import { docsLayer } from "@/lib/app-docs.server";
 import { migrate } from "@/db/migrate";
-import { databaseLayer } from "@/lib/database";
+import { databaseLayer } from "@/db";
 import { Access } from "@/services/auth/access";
 import { onDeleteUser, onDeleteOrganization } from "@/services/auth/deletion";
 import { Tasks } from "@/services/task";

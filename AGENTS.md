@@ -10,4 +10,4 @@ Read `AGENTS.md` and `AGENTS.effect-ui.md` in the `@krakstack` reference. If the
 
 ## Shared components
 
-- Keep HTML-only components in one file unless another renderer or consumer needs the behavior or schemas separately. When splitting, use `schema.ts` for renderer-free types, `index.ts` for behavior, and `html.ts` for rendering and wiring. See `src/components/app-locale-switcher/` and `src/components/app-theme-switcher/`.
+- Keep HTML-only components in one file unless another renderer or consumer needs the behavior or schemas separately. When splitting, use `schema.ts` for renderer-free types, `index.ts` for behavior, and `html/index.ts` for rendering and wiring. See `src/components/app-locale-switcher/` and `src/components/app-theme-switcher/`.

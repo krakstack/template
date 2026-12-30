@@ -5,7 +5,7 @@ import { HttpApiAdapter } from "@krak-stack/registry/httpapi/adapter";
 import { makeHttpApiToolkit } from "@krak-stack/registry/httpapi/toolkit";
 
 import { TemplateApi } from "@/api";
-import { authClientLayer, CurrentApiKey } from "@/services/auth/client/layer";
+import { authClientLayer, CurrentApiKey } from "@/services/auth/client";
 
 const adapterLayer = Layer.unwrap(
   Effect.map(Config.URL("VITE_SITE_URL"), (baseUrl) =>

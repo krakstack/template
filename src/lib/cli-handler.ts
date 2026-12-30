@@ -6,7 +6,7 @@ import { HttpApiAdapter } from "@krak-stack/registry/httpapi/adapter";
 import { Otlp } from "@krak-stack/registry/opentelemetry";
 
 import { TemplateApi } from "@/api";
-import { authClientLayer } from "@/services/auth/client/layer";
+import { authClientLayer } from "@/services/auth/client";
 
 const adapterLayer = Layer.unwrap(
   Effect.gen(function* () {

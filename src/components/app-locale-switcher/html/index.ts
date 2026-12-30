@@ -3,8 +3,8 @@ import { Component } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { LocaleSwitcher } from "@krak-stack/registry/locale-switcher/html";
 import { getLocale, locales } from "@/paraglide/runtime";
-import { appLocaleSwitcherBehaviors, appLocaleSwitcherOptions } from "./index";
-import { AppLocale, AppLocaleSwitcherMessage } from "./schema";
+import { appLocaleSwitcherBehaviors, appLocaleSwitcherOptions } from "../index";
+import { AppLocale, AppLocaleSwitcherMessage } from "../schema";
 
 export const AppLocaleSwitcher = Html.component({
   ...appLocaleSwitcherOptions,
