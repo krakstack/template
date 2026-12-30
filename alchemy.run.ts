@@ -19,7 +19,10 @@ export default Alchemy.Stack(
     state: Alchemy.localState(),
   },
   Effect.gen(function* () {
-    const database = yield* postgres("app", 15432);
+    const databasePort = yield* Config.Port("POSTGRES_PORT").pipe(
+      Config.withDefault(15432),
+    );
+    const database = yield* postgres("app", databasePort);
 
     const port = yield* Config.Port("PORT").pipe(Config.withDefault(3000));
     const site = new URL(

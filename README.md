@@ -13,9 +13,9 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). [Alchemy](alchemy.run.ts) starts Vite and publishes PostgreSQL 18 on `127.0.0.1:15432`. Keep `.alchemy/` private. To change the app port, prefix the command with `PORT=3100` and ensure Auth trusts that origin.
+Open [http://localhost:3000](http://localhost:3000). [Alchemy](alchemy.run.ts) starts Vite and publishes PostgreSQL 18 on `127.0.0.1:15432`. Keep `.alchemy/` private. Use `PORT=3100` or `POSTGRES_PORT=15433` to change ports. Alchemy registers the app domain with Auth automatically.
 
-**Docker or remote Auth:** The required webhook must be reachable from Auth. Forward a public HTTPS origin you control to Vite, add that origin to Auth’s trusted origins, and use it for each deployment. For example:
+**Docker or remote Auth:** The required webhook must be reachable from Auth. Forward a public HTTPS origin you control to Vite and use it for each deployment. For example:
 
 ```bash
 VITE_SITE_URL=https://app.example.com bun run dev
@@ -25,11 +25,17 @@ Run `bun run test` with Docker running. [Vitest setup](tests/database.ts) create
 
 ### External Auth
 
-To use another server, set `KRAKSTACK_AUTH_ADMIN_URL` to its HTTPS origin for each Alchemy command. Use a separate stage for each Auth instance. `KrakstackAuth.providers({ url })` uses the normal admin APIs and keeps the login session in memory. The stack manages the app’s project, domain, and scoped service key. Until the Auth SDK release includes the Alchemy exports, Bun applies the SDK patch in `patches/` during install.
+To use another server, set `KRAKSTACK_AUTH_ADMIN_URL` to its HTTPS or local loopback origin for each Alchemy command. Use a separate stage for each Auth instance. For example, to run alongside an existing stack:
+
+```bash
+ALCHEMY_STAGE=preview POSTGRES_PORT=15433 PORT=3100 KRAKSTACK_AUTH_ADMIN_URL=http://localhost:3101 bun run dev
+```
+
+`KrakstackAuth.providers({ url })` uses the normal admin APIs and keeps the login session in memory. The stack manages the app’s project, domain, and scoped service key. Until the Auth SDK release includes the Alchemy exports, Bun applies the SDK patch in `patches/` during install.
 
 `KrakstackAuth.App` registers `/api/webhooks/auth` on the app origin and passes Auth’s signing secret to the server for account and organization cleanup.
 
-`bun alchemy destroy --stage local` deletes the application project, domain, webhook, service key and development database. The external Auth server and accounts remain.
+`bun alchemy destroy --stage local` deletes the application project, domain, webhook, service key and development database. The external Auth server and accounts remain. For a custom stage, specify its name and the same Auth URL, for example `KRAKSTACK_AUTH_ADMIN_URL=http://localhost:3101 bun alchemy destroy --stage preview`.
 
 ### Using your own services
 

@@ -10,8 +10,10 @@ export const postgres = Effect.fn(function* (name: string, port?: number) {
     tag: "18-alpine",
     alwaysPull: false,
   });
-  const network = yield* Docker.Network("Local");
-  const data = yield* Docker.Volume("PostgresData");
+  const network =
+    port === undefined ? undefined : yield* Docker.Network("Local");
+  const data =
+    port === undefined ? undefined : yield* Docker.Volume("PostgresData");
   const db = yield* Docker.Container("Postgres", {
     image,
     environment: {
@@ -22,8 +24,15 @@ export const postgres = Effect.fn(function* (name: string, port?: number) {
     sharedMemorySize: "256m",
     // An empty host port lets Docker assign a free loopback port for tests.
     ports: [{ external: `127.0.0.1:${port ?? ""}`, internal: 5432 }],
-    volumes: [{ hostPath: data.name, containerPath: "/var/lib/postgresql" }],
-    networks: [{ name: network.name, aliases: [name] }],
+    ...(data && network
+      ? {
+          volumes: [
+            { hostPath: data.name, containerPath: "/var/lib/postgresql" },
+          ],
+          networks: [{ name: network.name, aliases: [name] }],
+          restart: "unless-stopped" as const,
+        }
+      : { tmpfs: [{ path: "/var/lib/postgresql", size: "512m" }] }),
     healthcheck: {
       cmd: `pg_isready -h 127.0.0.1 -U krakstack -d ${name}`,
       interval: "5 seconds",
@@ -31,7 +40,6 @@ export const postgres = Effect.fn(function* (name: string, port?: number) {
       retries: 10,
     },
     start: true,
-    restart: "unless-stopped",
   });
   return Output.map(Output.all(password, db.ports), ([value, ports]) =>
     Redacted.make(

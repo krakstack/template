@@ -8,7 +8,7 @@
     "#lib/cn": "./src/lib/utils.ts"
   },
   "scripts": {
-    "dev": "alchemy dev --stage local",
+    "dev": "alchemy dev --stage ${ALCHEMY_STAGE:-local}",
     "cli": "bun src/lib/cli-handler.ts",
     "build": "bun --bun vite build --app",
     "start": "bun run server.ts",
