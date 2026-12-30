@@ -4,7 +4,7 @@ A full-stack starter built with **Effect UI HTML** and **Effect HTTP**. It inclu
 
 ## Quick start
 
-Start Docker for PostgreSQL and use [Bun](https://bun.sh/) 1.4.4. The template requires an existing, onboarded KrakStack Auth server. Sign in as an administrator when prompted. No `.env` file is required.
+Start Docker for PostgreSQL and use [Bun](https://bun.sh/) 1.5.0. The template requires an existing, onboarded KrakStack Auth server. Sign in as an administrator when prompted. No `.env` file is required.
 
 For Auth running in development mode on the same host at [localhost:3001](http://localhost:3001):
 
