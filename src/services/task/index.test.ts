@@ -1,4 +1,3 @@
-import { SecureRandom } from "effect/crypto";
 import { PgClient } from "@effect/sql-pg";
 import { Events } from "@krak-stack/registry/events";
 import { BrowserCrypto } from "@effect/platform-browser";
@@ -12,7 +11,7 @@ import {
   Redacted,
   String,
 } from "effect";
-import { afterEach, beforeAll, describe, expect, it } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { SqlClient } from "effect/sql";
 import { migrate } from "@/db/migrate";
 import {
@@ -22,14 +21,9 @@ import {
 import { TaskMember } from "./schema";
 import { Tasks } from ".";
 
-const random = Effect.runSync(
-  SecureRandom.SecureRandom.pipe(Effect.provide(SecureRandom.layerWebCrypto)),
-);
-const randomUUID = () => Effect.runSync(random.uuidV7());
-
-const serviceName = `template-task-audit-${randomUUID()}`;
-const orgA = `test-org-${randomUUID()}`;
-const orgB = `test-org-${randomUUID()}`;
+const serviceName = `template-task-audit-${crypto.randomUUID()}`;
+const orgA = `test-org-${crypto.randomUUID()}`;
+const orgB = `test-org-${crypto.randomUUID()}`;
 const alice = {
   id: "test-alice",
   name: "Alice",
@@ -44,17 +38,27 @@ const databaseLayer = PgClient.layerConfig({
 const eventLayer = Events.layerWith({
   origin: "https://template.example.test",
   secret: Redacted.make("test-events-secret-at-least-32-characters"),
-}).pipe(Layer.provide(BrowserCrypto.layer), Layer.provideMerge(Otlp.layer));
-const layer = Tasks.layer.pipe(
-  Layer.provideMerge(eventLayer),
-  Layer.provideMerge(databaseLayer),
+}).pipe(
+  Layer.provide(BrowserCrypto.layer),
+  Layer.provideMerge(Otlp.layer),
   Layer.provide(
-    ConfigProvider.layerAdd(
+    ConfigProvider.layer(
       ConfigProvider.fromUnknown({
         OTEL_SERVICE_NAME: serviceName,
         OTEL_SDK_DISABLED: "true",
       }),
     ),
+  ),
+);
+const cleanup = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`DELETE FROM tasks WHERE organization_id IN (${orgA}, ${orgB})`;
+  yield* sql`DELETE FROM events WHERE service_name = ${serviceName}`;
+}).pipe(Effect.orDie);
+const layer = Tasks.layer.pipe(
+  Layer.provideMerge(eventLayer),
+  Layer.provideMerge(
+    Layer.effectDiscard(migrate).pipe(Layer.provideMerge(databaseLayer)),
   ),
 );
 const actor = (
@@ -75,19 +79,9 @@ const listAudit = (organizationId: string) =>
     const events = yield* Events;
     return (yield* events.list({ organizationId, category: "audit" })).data;
   });
-beforeAll(() => Effect.runPromise(migrate.pipe(Effect.provide(layer))));
-afterEach(() =>
-  Effect.runPromise(
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* sql`DELETE FROM tasks WHERE organization_id IN (${orgA}, ${orgB})`;
-      yield* sql`DELETE FROM events WHERE service_name = ${serviceName}`;
-    }).pipe(Effect.provide(databaseLayer)),
-  ),
-);
 
 describe("organization tasks and audit", () => {
-  it.effect(
+  it.live(
     "records organization-key task actions without inventing a human creator",
     () =>
       Effect.gen(function* () {
@@ -157,10 +151,11 @@ describe("organization tasks and audit", () => {
           "app.auth.method": "api_key",
           "app.auth.credential.id": "organization-key-1",
         }),
+        Effect.ensuring(cleanup),
         Effect.provide(layer),
       ),
   );
-  it.effect(
+  it.live(
     "shares tasks between members in one organization, not across organizations",
     () =>
       Effect.gen(function* () {
@@ -225,10 +220,10 @@ describe("organization tasks and audit", () => {
           yield* sql`SELECT payload_json FROM events WHERE service_name = ${serviceName}`,
         );
         expect(stored).not.toContain("not-stored.png");
-      }).pipe(actor(alice), Effect.provide(layer)),
+      }).pipe(actor(alice), Effect.ensuring(cleanup), Effect.provide(layer)),
   );
 
-  it.effect(
+  it.live(
     "includes the organization predicate in every read, update, and delete",
     () =>
       Effect.gen(function* () {
@@ -269,10 +264,10 @@ describe("organization tasks and audit", () => {
         ).toBe("Protected");
         expect(yield* listAudit(orgA)).toHaveLength(1);
         expect(yield* listAudit(orgB)).toEqual([]);
-      }).pipe(actor(alice), Effect.provide(layer)),
+      }).pipe(actor(alice), Effect.ensuring(cleanup), Effect.provide(layer)),
   );
 
-  it.effect(
+  it.live(
     "attributes collaborative updates and completion transitions to the acting member",
     () =>
       Effect.gen(function* () {
@@ -318,10 +313,10 @@ describe("organization tasks and audit", () => {
                 ),
             ),
         ).toBe(true);
-      }).pipe(actor(alice), Effect.provide(layer)),
+      }).pipe(actor(alice), Effect.ensuring(cleanup), Effect.provide(layer)),
   );
 
-  it.effect("audits a concurrent completion transition only once", () =>
+  it.live("audits a concurrent completion transition only once", () =>
     Effect.gen(function* () {
       const tasks = yield* Tasks;
       const task = yield* tasks.create({
@@ -355,10 +350,10 @@ describe("organization tasks and audit", () => {
           yield* tasks.findOne({ organizationId: orgA, id: task.id }),
         ).completed,
       ).toBe(true);
-    }).pipe(actor(alice), Effect.provide(layer)),
+    }).pipe(actor(alice), Effect.ensuring(cleanup), Effect.provide(layer)),
   );
 
-  it.effect(
+  it.live(
     "keeps actor identity and historical roles after another member deletes the task",
     () =>
       Effect.gen(function* () {
@@ -408,10 +403,10 @@ describe("organization tasks and audit", () => {
           ]);
         if (deleted)
           expect(eventTextAttribute(deleted, "user.id")).toBe(bob.id);
-      }).pipe(actor(alice), Effect.provide(layer)),
+      }).pipe(actor(alice), Effect.ensuring(cleanup), Effect.provide(layer)),
   );
 
-  it.effect("rolls back writes when audit attribution is missing", () =>
+  it.live("rolls back writes when audit attribution is missing", () =>
     Effect.gen(function* () {
       const tasks = yield* Tasks;
       expect(
@@ -452,10 +447,10 @@ describe("organization tasks and audit", () => {
         ).completed,
       ).toBe(false);
       expect(yield* listAudit(orgA)).toHaveLength(1);
-    }).pipe(Effect.provide(layer)),
+    }).pipe(Effect.ensuring(cleanup), Effect.provide(layer)),
   );
 
-  it.effect("rolls back task and audit with the caller transaction", () =>
+  it.live("rolls back task and audit with the caller transaction", () =>
     Effect.gen(function* () {
       const tasks = yield* Tasks;
       const sql = yield* SqlClient.SqlClient;
@@ -473,10 +468,10 @@ describe("organization tasks and audit", () => {
       );
       expect(yield* tasks.find({ organizationId: orgA })).toEqual([]);
       expect(yield* listAudit(orgA)).toEqual([]);
-    }).pipe(actor(alice), Effect.provide(layer)),
+    }).pipe(actor(alice), Effect.ensuring(cleanup), Effect.provide(layer)),
   );
 
-  it.effect(
+  it.live(
     "lists audit events for any record type, excluding analytics and other tenants",
     () =>
       Effect.gen(function* () {
@@ -487,7 +482,7 @@ describe("organization tasks and audit", () => {
           target: { type: "document", id: "document-1", name: "Document 1" },
         });
         yield* events.track({
-          eventId: randomUUID(),
+          eventId: crypto.randomUUID(),
           name: "analytics.clicked",
           category: "analytics",
         });
@@ -512,6 +507,6 @@ describe("organization tasks and audit", () => {
         expect(eventStringArrayAttribute(entries[0], "user.roles")).toEqual([
           "member",
         ]);
-      }).pipe(actor(alice), Effect.provide(layer)),
+      }).pipe(actor(alice), Effect.ensuring(cleanup), Effect.provide(layer)),
   );
 });
