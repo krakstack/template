@@ -8,7 +8,7 @@ import { docsServiceLayer, docsRuntime } from "./app-docs.server";
 
 const Api = HttpApi.make("TestApi").add(DocsApiGroup).prefix("/api");
 
-it.skipIf(!process.versions.bun)(
+it.skipIf(!navigator.userAgent.startsWith("Bun/"))(
   "loads the docs and preserves overview aliases in both locales",
   async () => {
     const docsApi = HttpRouter.toWebHandler(
