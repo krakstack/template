@@ -96,7 +96,7 @@ const AuthForm = Html.component({
   props: RouteProps,
   model: Schema.Null,
   message: AuthMessage,
-  reads: { auth: { owner: AuthProviderState } },
+  reads: { auth: AuthProviderState },
   restore: false,
 }).make({
   init: () => null,

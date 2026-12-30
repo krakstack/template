@@ -3,7 +3,6 @@ FROM oven/bun:1.5.0 AS base
 WORKDIR /app
 
 FROM base AS manifests
-COPY patches/ ./patches/
 COPY package.json bun.lock bunfig.toml ./
 
 FROM manifests AS production-deps

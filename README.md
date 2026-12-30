@@ -31,7 +31,7 @@ To use another server, set `KRAKSTACK_AUTH_ADMIN_URL` to its HTTPS or local loop
 ALCHEMY_STAGE=preview POSTGRES_PORT=15433 PORT=3100 KRAKSTACK_AUTH_ADMIN_URL=http://localhost:3101 bun run dev
 ```
 
-`KrakstackAuth.providers({ url })` uses the normal admin APIs and keeps the login session in memory. The stack manages the app’s project, domain, and scoped service key. Until the Auth SDK release includes the Alchemy exports, Bun applies the SDK patch in `patches/` during install.
+`KrakstackAuth.providers({ url })` from `@krak-stack/auth/alchemy` uses the normal admin APIs and keeps the login session in memory. The stack manages the app’s project, domain, and scoped service key.
 
 `KrakstackAuth.App` registers `/api/webhooks/auth` on the app origin and passes Auth’s signing secret to the server for account and organization cleanup.
 

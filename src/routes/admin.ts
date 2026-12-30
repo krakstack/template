@@ -36,7 +36,7 @@ const Workspace = Html.component({
   props: RouteProps,
   model: Schema.Null,
   message: AdminMessage,
-  reads: { auth: { owner: AuthProviderState } },
+  reads: { auth: AuthProviderState },
   restore: false,
 }).make({
   init: () => null,
